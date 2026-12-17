@@ -32,6 +32,16 @@ export class SpatialService {
     `;
   }
 
+  async clearAddressLocation(addressId: string): Promise<number> {
+    return this.prisma.$executeRaw`
+      UPDATE "addresses"
+      SET "location" = NULL,
+          "approximate_latitude" = NULL,
+          "approximate_longitude" = NULL
+      WHERE "id" = ${addressId}::uuid;
+    `;
+  }
+
   /**
    * Finds addresses within a specified radius (in meters) using PostGIS ST_DWithin and ST_Distance.
    * Parameterized query utilizing the GiST spatial index on "addresses"("location").
@@ -55,6 +65,7 @@ export class SpatialService {
         ) AS distance_meters
       FROM "addresses" a
       WHERE a."location" IS NOT NULL
+        AND a."location_consent" = TRUE
         AND a."deleted_at" IS NULL
         AND ST_DWithin(
           a.location,

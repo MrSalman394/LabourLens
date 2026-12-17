@@ -69,6 +69,12 @@ export class UpdateWorkerProfileDto {
   expectedWageMonthlyMinor?: number;
 
   @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedWageProjectMinor?: number;
+
+  @IsOptional()
   @IsEnum(EngagementType)
   preferredEngagementType?: EngagementType;
 

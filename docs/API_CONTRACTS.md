@@ -664,3 +664,132 @@ Protected by `JwtAuthGuard` and `RolesGuard(@Roles('EMPLOYER', 'ADMIN'))`.
 - **Producer**: NestJS API
 - **Consumer**: Python FastAPI Service
 - **Evaluation Criteria**: Returns candidates ranked with Precision@3 and NDCG@3 benchmark validation.
+
+---
+
+## 6. Universal Profile Management System (`/profile`)
+
+Unified profile management suite for all four roles (`ADMIN`, `MODERATOR`, `EMPLOYER`, `WORKER`).
+
+### 6.1 Get Complete Authenticated Profile
+- **Endpoint**: `GET /profile/me`
+- **Access**: Authenticated (`ADMIN`, `MODERATOR`, `EMPLOYER`, `WORKER`)
+- **Response (200 OK)**:
+```json
+{
+  "id": "a91c0b09-6d2d-4ae1-8087-d916badd70ea",
+  "displayName": "Muhammad Asif Khan",
+  "email": "asif.khan@example.pk",
+  "phone": "+923001234567",
+  "phoneMasked": "+92 300 ****567",
+  "cnicMasked": "35201-*******-1",
+  "profilePictureUrl": "/uploads/avatars/avatar-1795094199-a1b2c3d4.jpg",
+  "preferredLocale": "ur-PK",
+  "status": "ACTIVE",
+  "bio": "Certified residential & commercial electrician with 7 years experience.",
+  "roles": ["WORKER"],
+  "primaryRole": "WORKER",
+  "completion": {
+    "percentage": 85,
+    "suggestions": ["Add trade certification documents to reach 100%"],
+    "isProfileComplete": true,
+    "breakdown": {
+      "headline": { "weight": 10, "completed": true, "label": "Professional Headline" },
+      "bio": { "weight": 10, "completed": true, "label": "Short Biography" }
+    }
+  },
+  "address": {
+    "locality": "Gulberg III",
+    "city": "Lahore",
+    "province": "Punjab",
+    "countryCode": "PK",
+    "latitude": 31.5204,
+    "longitude": 74.3587,
+    "isExactPrivate": true
+  },
+  "privacySettings": {
+    "profileVisibility": "PUBLIC",
+    "hideContactInfo": true,
+    "hideExactAddress": true
+  },
+  "notificationPreferences": {
+    "inApp": true,
+    "email": true,
+    "push": true,
+    "security": true
+  },
+  "workerActivity": {
+    "totalApplications": 12,
+    "pendingApplications": 2,
+    "shortlistedApplications": 3,
+    "acceptedApplications": 5,
+    "rejectedApplications": 2,
+    "successfulHires": 5
+  }
+}
+```
+
+### 6.2 Update Personal Profile
+- **Endpoint**: `PUT /profile/personal` / `PATCH /profile/personal`
+- **Access**: Authenticated
+- **Request Payload**:
+```json
+{
+  "displayName": "Muhammad Asif Khan",
+  "bio": "Certified industrial electrician in Lahore.",
+  "gender": "MALE",
+  "dateOfBirth": "1994-06-15",
+  "headline": "Senior Industrial Electrician",
+  "preferredLocale": "ur-PK"
+}
+```
+
+### 6.3 Upload Profile Picture
+- **Endpoint**: `POST /profile/avatar`
+- **Access**: Authenticated
+- **Content-Type**: `multipart/form-data`
+- **Validation**: Magic byte binary signature check (JPEG, PNG, WebP), max 5 MB, stored with unique random filename on disk.
+- **Response (201 Created)**:
+```json
+{
+  "success": true,
+  "profilePictureUrl": "/uploads/avatars/avatar-1795094199-a1b2c3d4.jpg",
+  "message": "Profile picture updated successfully"
+}
+```
+
+### 6.4 Remove Profile Picture
+- **Endpoint**: `DELETE /profile/avatar`
+- **Access**: Authenticated
+- **Response (200 OK)**:
+```json
+{
+  "success": true,
+  "profilePictureUrl": null,
+  "message": "Profile picture removed successfully"
+}
+```
+
+### 6.5 Change Password (Argon2id)
+- **Endpoint**: `POST /profile/change-password`
+- **Access**: Authenticated
+- **Request Payload**:
+```json
+{
+  "currentPassword": "CurrentPassword123!",
+  "newPassword": "NewStrongPassword456!",
+  "confirmNewPassword": "NewStrongPassword456!",
+  "terminateOtherSessions": true
+}
+```
+
+### 6.6 Active Sessions & Termination
+- **List Sessions**: `GET /profile/sessions`
+- **Revoke Single Session**: `POST /profile/sessions/:id/revoke`
+- **Revoke All Others**: `POST /profile/sessions/revoke-others`
+
+### 6.7 Account Deactivation & Deletion Requests
+- **Deactivate Account**: `POST /profile/deactivate` (`{ "currentPassword": "..." }`)
+- **Request Deletion**: `POST /profile/delete-request` (`{ "currentPassword": "...", "reason": "..." }`)
+- **Super Admin Safeguard**: Automatically prevents deactivation or deletion if the user is the last active platform administrator (returns 403 Forbidden).
+

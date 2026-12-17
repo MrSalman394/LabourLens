@@ -278,6 +278,18 @@ enum TransactionStatus {
 
 model User {
   id              String      @id @default(uuid()) @db.Uuid
+  // Nullable during staged migration so existing users can add their real CNIC without data invention.
+  cnic            String?     @unique(map: "users_cnic_key") @map("cnic") @db.VarChar(13)
+  displayName     String?     @map("display_name") @db.VarChar(120)
+  profilePictureUrl String?   @map("profile_picture_url") @db.Text
+  phone             String?     @map("phone") @db.VarChar(32)
+  bio               String?     @map("bio") @db.Text
+  privacySettings   Json?       @map("privacy_settings")
+  notificationPreferences Json? @map("notification_preferences")
+  moderatorMeta     Json?       @map("moderator_meta")
+  accountDeletionRequestedAt DateTime? @map("account_deletion_requested_at") @db.Timestamptz(6)
+  deletionReason    String?     @map("deletion_reason") @db.Text
+  passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(6)
   status          UserStatus  @default(ACTIVE)
   preferredLocale String      @default("ur-PK") @map("preferred_locale") @db.VarChar(10)
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)

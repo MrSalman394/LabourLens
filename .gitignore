@@ -10,6 +10,7 @@ apps/web/out/
 # NestJS / TypeScript build outputs
 dist/
 *.tsbuildinfo
+apps/api/uploads/
 
 # Flutter / Dart
 apps/mobile/.dart_tool/

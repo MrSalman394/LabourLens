@@ -13,6 +13,7 @@ import {
   Award,
   Clock,
   Plus,
+  Sliders,
   Trash2,
   Check,
   AlertCircle,
@@ -21,14 +22,14 @@ import {
 } from "lucide-react";
 
 const PAKISTAN_CITIES = [
-  { name: "Islamabad", province: "Islamabad Capital Territory", lat: 33.6844, lng: 73.0479 },
-  { name: "Lahore", province: "Punjab", lat: 31.5204, lng: 74.3436 },
-  { name: "Karachi", province: "Sindh", lat: 24.8607, lng: 67.0011 },
-  { name: "Rawalpindi", province: "Punjab", lat: 33.5651, lng: 73.0169 },
-  { name: "Peshawar", province: "Khyber Pakhtunkhwa", lat: 34.0151, lng: 71.5249 },
-  { name: "Quetta", province: "Balochistan", lat: 30.1798, lng: 66.975 },
-  { name: "Multan", province: "Punjab", lat: 30.1575, lng: 71.5249 },
-  { name: "Faisalabad", province: "Punjab", lat: 31.4504, lng: 73.135 },
+  { name: "Islamabad", province: "Islamabad Capital Territory" },
+  { name: "Lahore", province: "Punjab" },
+  { name: "Karachi", province: "Sindh" },
+  { name: "Rawalpindi", province: "Punjab" },
+  { name: "Peshawar", province: "Khyber Pakhtunkhwa" },
+  { name: "Quetta", province: "Balochistan" },
+  { name: "Multan", province: "Punjab" },
+  { name: "Faisalabad", province: "Punjab" },
 ];
 
 export function WorkerProfileView() {
@@ -37,7 +38,7 @@ export function WorkerProfileView() {
   const [data, setData] = useState<any>(null);
   const [categories, setCategories] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState<
-    "overview" | "personal" | "skills" | "experience" | "availability" | "location" | "portfolio"
+    "overview" | "personal" | "skills" | "experience" | "availability" | "location" | "portfolio" | "preferences"
   >("overview");
   const [statusMessage, setStatusMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -53,6 +54,8 @@ export function WorkerProfileView() {
     primaryCategoryId: "",
     expectedWageDailyMinor: 0,
     expectedWageHourlyMinor: 0,
+    expectedWageProjectMinor: 0,
+    experienceMonths: 0,
     preferredEngagementType: "DAILY",
   });
 
@@ -61,8 +64,9 @@ export function WorkerProfileView() {
     locality: "",
     city: "Islamabad",
     province: "Islamabad Capital Territory",
-    latitude: 33.6844,
-    longitude: 73.0479,
+    latitude: "",
+    longitude: "",
+    shareLocation: false,
   });
 
   const [selectedSkillId, setSelectedSkillId] = useState("");
@@ -114,19 +118,23 @@ export function WorkerProfileView() {
         primaryCategoryId: p.primaryCategoryId || "",
         expectedWageDailyMinor: p.expectedWageDailyMinor || 0,
         expectedWageHourlyMinor: p.expectedWageHourlyMinor || 0,
+        expectedWageProjectMinor: p.expectedWageProjectMinor || 0,
+        experienceMonths: p.experienceMonths || 0,
         preferredEngagementType: p.preferredEngagementType || "DAILY",
       });
 
-      if (profileRes.address) {
-        setAddressForm({
+      setAddressForm(profileRes.address ? {
           streetAddress: profileRes.address.streetAddress || "",
           locality: profileRes.address.locality || "",
           city: profileRes.address.city || "Islamabad",
           province: profileRes.address.province || "Islamabad Capital Territory",
-          latitude: profileRes.address.latitude || 33.6844,
-          longitude: profileRes.address.longitude || 73.0479,
+          latitude: profileRes.address.locationConsent ? String(profileRes.address.latitude ?? "") : "",
+          longitude: profileRes.address.locationConsent ? String(profileRes.address.longitude ?? "") : "",
+          shareLocation: profileRes.address.locationConsent === true,
+        } : {
+          streetAddress: "", locality: "", city: "Islamabad",
+          province: "Islamabad Capital Territory", latitude: "", longitude: "", shareLocation: false,
         });
-      }
     } catch (err: any) {
       setStatusMessage({ type: "error", text: err.message || "Failed to load worker profile." });
     } finally {
@@ -147,8 +155,11 @@ export function WorkerProfileView() {
         ...personalForm,
         expectedWageDailyMinor: Number(personalForm.expectedWageDailyMinor) || null,
         expectedWageHourlyMinor: Number(personalForm.expectedWageHourlyMinor) || null,
+        expectedWageProjectMinor: Number(personalForm.expectedWageProjectMinor) || null,
+        experienceMonths: Number(personalForm.experienceMonths) || 0,
       });
       setData(res);
+      setPersonalForm(current => ({ ...current, ...res.profile }));
       setStatusMessage({ type: "success", text: "Personal information saved successfully!" });
     } catch (err: any) {
       setStatusMessage({ type: "error", text: err.message });
@@ -302,10 +313,23 @@ export function WorkerProfileView() {
       setSaving(true);
       const res = await ApiClient.updateWorkerAddress({
         ...addressForm,
-        latitude: Number(addressForm.latitude),
-        longitude: Number(addressForm.longitude),
+        shareLocation: addressForm.shareLocation,
+        ...(addressForm.shareLocation ? {
+          latitude: Number(addressForm.latitude),
+          longitude: Number(addressForm.longitude),
+        } : {}),
       });
       setData(res);
+      setAddressForm(current => ({
+        ...current,
+        streetAddress: res.address?.streetAddress || "",
+        locality: res.address?.locality || "",
+        city: res.address?.city || current.city,
+        province: res.address?.province || current.province,
+        latitude: res.address?.locationConsent ? String(res.address.latitude ?? "") : "",
+        longitude: res.address?.locationConsent ? String(res.address.longitude ?? "") : "",
+        shareLocation: res.address?.locationConsent === true,
+      }));
       setStatusMessage({ type: "success", text: "Address and PostGIS coordinates saved!" });
     } catch (err: any) {
       setStatusMessage({ type: "error", text: err.message });
@@ -319,8 +343,6 @@ export function WorkerProfileView() {
       ...prev,
       city: city.name,
       province: city.province,
-      latitude: city.lat,
-      longitude: city.lng,
     }));
   };
 
@@ -367,6 +389,7 @@ export function WorkerProfileView() {
           { id: "availability", label: "Availability", icon: Calendar },
           { id: "location", label: "Location (PostGIS)", icon: MapPin },
           { id: "portfolio", label: "Portfolio & Certs", icon: Award },
+          { id: "preferences", label: "Work Preferences", icon: Sliders },
         ].map(tab => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -557,6 +580,18 @@ export function WorkerProfileView() {
                 onChange={e => setPersonalForm({ ...personalForm, expectedWageHourlyMinor: Number(e.target.value) })}
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-700"
               />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Expected Project Rate (PKR)</label>
+              <input type="number" min="0" value={personalForm.expectedWageProjectMinor}
+                onChange={e => setPersonalForm({ ...personalForm, expectedWageProjectMinor: Number(e.target.value) })}
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-700" />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700">Experience (months)</label>
+              <input type="number" min="0" max="600" value={personalForm.experienceMonths}
+                onChange={e => setPersonalForm({ ...personalForm, experienceMonths: Number(e.target.value) })}
+                className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-700" />
             </div>
           </div>
 
@@ -817,9 +852,7 @@ export function WorkerProfileView() {
       {activeTab === "location" && (
         <form onSubmit={handleSaveAddress} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h3 className="text-lg font-semibold text-slate-900">Location Settings (PostGIS Geography)</h3>
-          <p className="text-xs text-slate-500">
-            Coordinates are stored securely as PostGIS points for proximity matching without exposing your private street address.
-          </p>
+          <p className="text-xs text-slate-500">Your city and area are saved without coordinates. Sharing coordinates is optional and can be turned off at any time.</p>
 
           <div className="mt-4">
             <span className="text-xs font-semibold text-slate-700">Quick Pakistan City Presets:</span>
@@ -862,27 +895,31 @@ export function WorkerProfileView() {
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-700">Latitude</label>
+              <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2">
+                <input type="checkbox" checked={addressForm.shareLocation}
+                  onChange={e => setAddressForm({ ...addressForm, shareLocation: e.target.checked })} />
+                Share my coordinates for proximity matching
+              </label>
+              {addressForm.shareLocation && <>
+              <label className="text-xs font-semibold text-slate-700">Latitude
               <input
                 type="number"
                 step="0.0001"
                 required
                 value={addressForm.latitude}
-                onChange={e => setAddressForm({ ...addressForm, latitude: Number(e.target.value) })}
+                onChange={e => setAddressForm({ ...addressForm, latitude: e.target.value })}
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-700"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-700">Longitude</label>
+              /></label>
+              <label className="text-xs font-semibold text-slate-700">Longitude
               <input
                 type="number"
                 step="0.0001"
                 required
                 value={addressForm.longitude}
-                onChange={e => setAddressForm({ ...addressForm, longitude: Number(e.target.value) })}
+                onChange={e => setAddressForm({ ...addressForm, longitude: e.target.value })}
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-700"
-              />
+              /></label>
+              </>}
             </div>
           </div>
 
@@ -897,6 +934,24 @@ export function WorkerProfileView() {
           </div>
         </form>
       )}
+
+      {activeTab === "preferences" && <WorkerPreferencesPanel
+        categories={categories}
+        preferences={profile?.preferences || {}}
+        saving={saving}
+        onSave={async (preferences: Record<string, unknown>) => {
+          try {
+            setSaving(true);
+            const res = await ApiClient.updateWorkerPreferences(preferences);
+            setData(res);
+            setStatusMessage({ type: "success", text: "Work preferences saved." });
+          } catch (err: any) {
+            setStatusMessage({ type: "error", text: err.message || "Could not save preferences." });
+          } finally {
+            setSaving(false);
+          }
+        }}
+      />}
 
       {/* TAB 7: PORTFOLIO & CERTIFICATIONS */}
       {activeTab === "portfolio" && (
@@ -984,4 +1039,59 @@ export function WorkerProfileView() {
       )}
     </div>
   );
+}
+
+function WorkerPreferencesPanel({ categories, preferences, saving, onSave }: {
+  categories: any[];
+  preferences: Record<string, any>;
+  saving: boolean;
+  onSave: (preferences: Record<string, unknown>) => Promise<void>;
+}) {
+  const [form, setForm] = useState({
+    preferredCategoryIds: preferences.preferredCategoryIds || [],
+    preferredCities: (preferences.preferredCities || []).join(", "),
+    preferredLocalities: (preferences.preferredLocalities || []).join(", "),
+    preferredWorkRadiusKm: preferences.preferredWorkRadiusKm || 25,
+    preferredSchedule: preferences.preferredSchedule || [],
+    liveInPreference: preferences.liveInPreference || "EITHER",
+  });
+  const weekdays = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
+  const toggle = (day: string) => setForm(current => ({
+    ...current,
+    preferredSchedule: current.preferredSchedule.includes(day)
+      ? current.preferredSchedule.filter((value: string) => value !== day)
+      : [...current.preferredSchedule, day],
+  }));
+  return <form onSubmit={event => {
+    event.preventDefault();
+    void onSave({
+      preferredCategoryIds: form.preferredCategoryIds,
+      preferredCities: form.preferredCities.split(",").map((value: string) => value.trim()).filter(Boolean),
+      preferredLocalities: form.preferredLocalities.split(",").map((value: string) => value.trim()).filter(Boolean),
+      preferredWorkRadiusKm: Number(form.preferredWorkRadiusKm),
+      preferredSchedule: form.preferredSchedule,
+      liveInPreference: form.liveInPreference,
+    });
+  }} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+    <div><h3 className="text-lg font-semibold text-slate-900">Work preferences</h3>
+      <p className="text-sm text-slate-500">Choose the jobs and locations you want to hear about.</p></div>
+    <div className="flex flex-wrap gap-2">{categories.map(category => {
+      const selected = form.preferredCategoryIds.includes(category.id);
+      return <button key={category.id} type="button" onClick={() => setForm(current => ({
+        ...current, preferredCategoryIds: selected
+          ? current.preferredCategoryIds.filter((id: string) => id !== category.id)
+          : [...current.preferredCategoryIds, category.id],
+      }))} className={`rounded-full border px-3 py-2 text-sm ${selected ? "border-emerald-700 bg-emerald-50 text-emerald-900" : "border-slate-200 text-slate-700"}`}>
+        {category.nameEn}
+      </button>;
+    })}</div>
+    <div className="grid gap-4 sm:grid-cols-2">
+      <label className="text-sm text-slate-700">Preferred cities<input value={form.preferredCities} onChange={e => setForm({ ...form, preferredCities: e.target.value })} placeholder="Lahore, Islamabad" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2" /></label>
+      <label className="text-sm text-slate-700">Preferred areas<input value={form.preferredLocalities} onChange={e => setForm({ ...form, preferredLocalities: e.target.value })} placeholder="Gulberg, DHA" className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2" /></label>
+      <label className="text-sm text-slate-700">Travel radius (km)<input type="number" min="1" max="500" value={form.preferredWorkRadiusKm} onChange={e => setForm({ ...form, preferredWorkRadiusKm: Number(e.target.value) })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2" /></label>
+      <label className="text-sm text-slate-700">Live-in preference<select value={form.liveInPreference} onChange={e => setForm({ ...form, liveInPreference: e.target.value })} className="mt-1 w-full rounded-xl border border-slate-200 px-3 py-2"><option value="EITHER">Either</option><option value="LIVE_IN">Live-in</option><option value="LIVE_OUT">Live-out</option></select></label>
+    </div>
+    <div><p className="mb-2 text-sm font-medium text-slate-700">Preferred days</p><div className="flex flex-wrap gap-2">{weekdays.map(day => <label key={day} className="flex items-center gap-1 rounded-lg bg-slate-50 px-2 py-1.5 text-xs"><input type="checkbox" checked={form.preferredSchedule.includes(day)} onChange={() => toggle(day)} />{day}</label>)}</div></div>
+    <button disabled={saving} className="rounded-xl bg-emerald-800 px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">{saving ? "Saving…" : "Save preferences"}</button>
+  </form>;
 }

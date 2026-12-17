@@ -3,7 +3,7 @@ import { BrandMark } from "@/components/brand-mark";
 import { BackToTop } from "@/components/landing-interactions";
 
 const groups: Array<{ title: string; links: [string, string][]; upcoming?: string[] }> = [
-  { title: "Platform", links: [["Home", "#home"], ["Find workers", "#discovery"], ["Find jobs", "#jobs"], ["Categories", "#categories"], ["How it works", "#how-it-works"]] },
+  { title: "Platform", links: [["Home", "/"], ["Find workers", "#discovery"], ["Find jobs", "/jobs"], ["Categories", "#categories"], ["How it works", "#how-it-works"]] },
   { title: "For employers", links: [["Start hiring", "/register?role=employer"], ["Explore workers", "#workers"], ["Employer dashboard", "/employer/dashboard"]] },
   { title: "For workers", links: [["Create a profile", "/register?role=worker"], ["Explore opportunities", "#jobs"], ["Worker dashboard", "/worker/dashboard"]] },
   { title: "Company", links: [["About LabourLens", "#about"], ["Frequently asked questions", "#faq"], ["Sign in", "/login"]], upcoming: ["Contact", "Privacy policy", "Terms & conditions", "Help & support"] },

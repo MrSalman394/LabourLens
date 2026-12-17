@@ -198,3 +198,38 @@
   - Password recovery workflow via single-use 15-minute expiring cryptographic tokens with anti-enumeration responses.
   - Dedicated front-end authentication pages: `/login`, `/register` (dual-role toggle), `/forgot-password`, `/reset-password`, `/admin/dashboard`, `/worker/dashboard`, `/employer/dashboard`.
   - Comprehensive automated testing: 15/15 auth tests passed, 11/11 profile tests passed, PostGIS spatial tests passed, Next.js build clean with 0 TypeScript errors.
+
+---
+
+### Entry 007: Complete Profile Management System across All Four Roles
+- **Date**: 2026-11-19
+- **Status**: Completed & Verified
+- **Scope**:
+  - Implemented a unified, responsive Profile Management System for all four user roles: `Admin`, `Moderator`, `Employer`, and `Worker`.
+  - Connected end-to-end to NestJS backend (`apps/api`) and local PostgreSQL database (`labourlens_db`).
+  - **Database & Prisma**:
+    - Applied migration `20261119120000_add_user_profile_and_settings_fields` adding `phone`, `bio`, `privacy_settings`, `notification_preferences`, `moderator_meta`, `account_deletion_requested_at`, and `deletion_reason` to the `users` table.
+    - Synchronized Prisma schema and regenerated Prisma client (v6.19.0).
+  - **Backend API (`apps/api`)**:
+    - Implemented `UserProfileService` and `UserProfileController` with 12 universal endpoints under `/profile/*`.
+    - Profile picture disk storage in `uploads/avatars` with static asset serving on `/uploads/*`.
+    - Implemented binary magic-byte inspection (rejecting files disguised as JPEG/PNG/WebP), unique random filename hashing, and 5MB size limit.
+    - Dynamic profile completion score engine calculating weights, completed sections, and actionable suggestions tailored for each role.
+    - Argon2id password change with session termination and password reuse check.
+    - Active sessions inspection (`auth_sessions`), single session revocation, and bulk session termination (`revoke-others`).
+    - Granular privacy preference configuration with automatic sync to `WorkerProfile.profileVisibility` and `Address.isExactPrivate`.
+    - Notification preferences with mandatory security notifications locked to `true`.
+    - Account deactivation and deletion request workflows with password re-authentication and Super Admin safeguard (blocking deactivation/deletion of the last active administrator).
+  - **Frontend Web Application (`apps/web`)**:
+    - Created `ProfileDropdown` component integrated into headers of all 4 dashboards (`/admin/dashboard`, `/moderator/dashboard`, `/employer/dashboard`, `/worker/dashboard`).
+    - Created dedicated `/profile` management page with desktop layout (left sidebar with avatar, completion bar, 8 role-aware tabs, and right content pane).
+    - Created `AvatarUploadModal` featuring interactive client-side canvas zoom, square 1:1 preview, 5MB file validation, upload progress, and removal.
+    - Full Light and Dark theme design token compatibility matching `#F8FAFC`/`#0B1220`.
+    - Created dedicated Moderator dashboard at `/moderator/dashboard` and updated Edge middleware protection for `/moderator/*` and `/profile/*`.
+  - **Testing**:
+    - Created E2E test suite `apps/api/src/test-profile-system.ts` verifying all 9 lifecycle phases across all 4 roles.
+    - 49/49 profile system tests passed (`npm run test:profile-system`).
+    - 15/15 auth tests passed (`npm run test:auth`).
+    - 11/11 profile tests passed (`npm run test:profile`).
+    - Next.js production build succeeded with 26/26 routes compiled cleanly.
+

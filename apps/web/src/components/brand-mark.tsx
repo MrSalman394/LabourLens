@@ -32,8 +32,8 @@ export function BrandMark({ light = false }: BrandMarkProps) {
         <path d="m23.9 23.9 6.45 6.45" stroke="white" strokeWidth="3.1" strokeLinecap="round" />
         <circle cx="29.9" cy="10.5" r="1.3" fill="#6EE7B7" />
       </svg>
-      <span className={`text-[19px] font-bold leading-none tracking-[-0.045em] ${light ? "text-white" : "text-[#101C35]"}`}>
-        Labour<span className={light ? "text-blue-300" : "text-[#2563EB]"}>Lens</span>
+      <span className={`brand-name text-[19px] font-bold leading-none tracking-[-0.045em] ${light ? "brand-name-light" : ""}`}>
+        Labour<span className={`brand-lens ${light ? "brand-lens-light" : ""}`}>Lens</span>
       </span>
     </span>
   );

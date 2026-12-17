@@ -65,6 +65,7 @@ async function runAuthAutomatedTests() {
         displayName: 'Apex Construction Pvt Ltd',
         employerType: 'CONTRACTOR',
         phone: '+923001234567',
+        acceptTerms: true,
         ntnTaxNumber: '1234567-8',
         description: 'Commercial construction contractor in Islamabad',
       });
@@ -84,6 +85,13 @@ async function runAuthAutomatedTests() {
     employerAccessToken = employerRegRes.body.accessToken;
     employerRefreshToken = employerRegRes.body.refreshToken;
     createdUserIds.push(employerRegRes.body.user.id);
+    const employerTermsRecord = await prisma.user.findUnique({
+      where: { id: employerRegRes.body.user.id },
+      select: { termsAcceptedAt: true },
+    });
+    if (!employerTermsRecord?.termsAcceptedAt) {
+      throw new Error('Terms acceptance timestamp was not persisted');
+    }
     console.log(`✓ Passed: Employer registered with ID: ${employerRegRes.body.user.id}`);
 
     // -----------------------------------------------------------
@@ -99,6 +107,7 @@ async function runAuthAutomatedTests() {
         confirmPassword: testPassword,
         displayName: 'Muhammad Tariq',
         phone: '+923009876543',
+        acceptTerms: true,
         gender: 'MALE',
         experienceMonths: 48,
         preferredEngagementType: 'DAILY',
@@ -128,6 +137,8 @@ async function runAuthAutomatedTests() {
         password: testPassword,
         confirmPassword: testPassword,
         displayName: 'Duplicate Employer',
+        phone: '+923001234567',
+        acceptTerms: true,
       });
 
     if (dupRes.status !== 409) {
@@ -138,19 +149,25 @@ async function runAuthAutomatedTests() {
     // -----------------------------------------------------------
     const missingCnicRes = await request(server).post('/auth/register/worker').send({
       email: `missing.${Date.now()}@labourlens.test`, password: testPassword,
-      confirmPassword: testPassword, displayName: 'Missing CNIC',
+      confirmPassword: testPassword, displayName: 'Missing CNIC', phone: '+923001234567', acceptTerms: true,
     });
     if (missingCnicRes.status !== 400) throw new Error('Missing CNIC registration was not rejected');
 
     const invalidCnicRes = await request(server).post('/auth/register/worker').send({
       cnic: '12345-123456-7', email: `invalid.${Date.now()}@labourlens.test`,
-      password: testPassword, confirmPassword: testPassword, displayName: 'Invalid CNIC',
+      password: testPassword, confirmPassword: testPassword, displayName: 'Invalid CNIC', phone: '+923001234567', acceptTerms: true,
     });
     if (invalidCnicRes.status !== 400) throw new Error('Invalid CNIC registration was not rejected');
 
+    const termsMissingRes = await request(server).post('/auth/register/worker').send({
+      cnic: '3520212345688', email: `terms.${Date.now()}@labourlens.test`, password: testPassword,
+      confirmPassword: testPassword, displayName: 'Terms Missing', phone: '+923001234567',
+    });
+    if (termsMissingRes.status !== 400) throw new Error('Registration without terms acceptance was not rejected');
+
     const duplicateCnicRes = await request(server).post('/auth/register/worker').send({
       cnic: testCnicEmployer, email: `duplicate.${Date.now()}@labourlens.test`,
-      password: testPassword, confirmPassword: testPassword, displayName: 'Duplicate CNIC',
+      password: testPassword, confirmPassword: testPassword, displayName: 'Duplicate CNIC', phone: '+923001234567', acceptTerms: true,
     });
     if (duplicateCnicRes.status !== 409) throw new Error('Duplicate CNIC registration was not rejected');
 
@@ -169,6 +186,11 @@ async function runAuthAutomatedTests() {
     }
     if (!loginRes.body.accessToken || !loginRes.body.refreshToken) {
       throw new Error('Login failed to return accessToken or refreshToken');
+    }
+    const setCookieHeader = loginRes.headers['set-cookie'];
+    const loginCookies = Array.isArray(setCookieHeader) ? setCookieHeader.join(';') : setCookieHeader || '';
+    if (!loginCookies.includes('labourlens_access_token') || !loginCookies.toLowerCase().includes('httponly')) {
+      throw new Error('Login did not set the HttpOnly session cookie');
     }
     if (JSON.stringify(loginRes.body).includes(testCnicEmployer)) {
       throw new Error('CNIC leaked in login response');
@@ -210,7 +232,7 @@ async function runAuthAutomatedTests() {
     const expiredToken = jwtService.sign(
       { sub: createdUserIds[0], email: testEmailEmployer, roles: ['EMPLOYER'] },
       {
-        secret: process.env.JWT_SECRET || 'labourlens_default_jwt_secret_min_32_chars',
+        secret: process.env.JWT_SECRET,
         expiresIn: '-10s', // Expired in the past
       },
     );
@@ -273,6 +295,12 @@ async function runAuthAutomatedTests() {
 
     if (afterLogoutRefresh.status !== 401) {
       throw new Error(`Expected 401 Unauthorized after logout, got ${afterLogoutRefresh.status}`);
+    }
+    const afterLogoutAccess = await request(server)
+      .get('/auth/me')
+      .set('Authorization', `Bearer ${employerAccessToken}`);
+    if (afterLogoutAccess.status !== 401) {
+      throw new Error(`Expected 401 Unauthorized for access token after logout, got ${afterLogoutAccess.status}`);
     }
     console.log('✓ Passed: Logout successfully revoked refresh token session in database.');
 
@@ -402,11 +430,18 @@ async function runAuthAutomatedTests() {
     });
 
     const newWorkerPassword = 'BrandNewPassword999!';
+    const mismatchResetRes = await request(server)
+      .post('/auth/reset-password')
+      .send({ token: rawResetToken, newPassword: newWorkerPassword, confirmPassword: 'OtherPassword999!' });
+    if (mismatchResetRes.status !== 400) {
+      throw new Error('Password reset accepted a mismatched confirmation');
+    }
     const resetRes = await request(server)
       .post('/auth/reset-password')
       .send({
         token: rawResetToken,
         newPassword: newWorkerPassword,
+        confirmPassword: newWorkerPassword,
       });
 
     if (resetRes.status !== 200) {
@@ -441,6 +476,7 @@ async function runAuthAutomatedTests() {
       .send({
         token: rawResetToken,
         newPassword: 'AnotherPassword888!',
+        confirmPassword: 'AnotherPassword888!',
       });
 
     if (reuseResetRes.status !== 400) {
@@ -469,6 +505,14 @@ async function runAuthAutomatedTests() {
     if (!verifiedIdentity?.verifiedAt) {
       throw new Error('Database identity verifiedAt was not set after verification!');
     }
+    const priorDevEmailFlag = process.env.AUTH_DEV_EMAIL_LINKS;
+    process.env.AUTH_DEV_EMAIL_LINKS = 'true';
+    const localResetLink = await emailService.sendPasswordResetEmail(testEmailWorker, 'local-test-token');
+    if (!localResetLink?.startsWith('http://localhost:3000/reset-password?token=')) {
+      throw new Error('Development email link was not generated when explicitly enabled');
+    }
+    if (priorDevEmailFlag === undefined) delete process.env.AUTH_DEV_EMAIL_LINKS;
+    else process.env.AUTH_DEV_EMAIL_LINKS = priorDevEmailFlag;
     console.log('✓ Passed: Email verified successfully with cryptographic token verification.');
 
     console.log('\n========================================================');

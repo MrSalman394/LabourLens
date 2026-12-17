@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsString, MinLength, MaxLength, Matches, IsOptional, IsEnum, IsBoolean } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MinLength, MaxLength, Matches, IsOptional, IsEnum, IsBoolean, Equals } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { EmployerType } from '@prisma/client';
 
@@ -25,9 +25,9 @@ export class RegisterEmployerDto {
   @IsNotEmpty({ message: 'Password confirmation is required' })
   confirmPassword?: string;
 
-  @IsOptional()
   @IsBoolean()
-  acceptTerms?: boolean;
+  @Equals(true, { message: 'Terms acceptance is required' })
+  acceptTerms: boolean;
 
   @IsString()
   @IsNotEmpty({ message: 'Display name is required' })
@@ -45,8 +45,8 @@ export class RegisterEmployerDto {
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   ntnTaxNumber?: string;
 
-  @IsOptional()
   @IsString()
+  @IsNotEmpty({ message: 'Phone number is required' })
   @MaxLength(30)
   @Matches(/^(\+92|0)[0-9]{10}$/, { message: 'Phone must be a valid Pakistani phone number (+92300... or 0300...)' })
   phone?: string;

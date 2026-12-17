@@ -3,6 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PasswordService } from './password.service';
 import { TokenService } from './token.service';
 import { EmailService } from './email.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 import { RegisterEmployerDto } from '../dto/register-employer.dto';
 import { RegisterWorkerDto } from '../dto/register-worker.dto';
 import { LoginDto } from '../dto/login.dto';
@@ -10,8 +11,10 @@ import { RefreshTokenDto } from '../dto/refresh-token.dto';
 import { ForgotPasswordDto } from '../dto/forgot-password.dto';
 import { ResetPasswordDto } from '../dto/reset-password.dto';
 import { VerifyEmailDto } from '../dto/verify-email.dto';
+import { UpdateAccountProfileDto } from '../dto/update-account-profile.dto';
+import { ChangePasswordDto } from '../dto/change-password.dto';
 import { AuthTokensResponse, TokenRefreshResponse, SanitizedUser } from '../interfaces/auth.interfaces';
-import { UserRole, UserStatus, IdentityType } from '@prisma/client';
+import { UserRole, UserStatus, IdentityType, NotificationType } from '@prisma/client';
 import * as crypto from 'crypto';
 
 @Injectable()
@@ -23,6 +26,7 @@ export class AuthService implements OnModuleInit {
     private readonly passwordService: PasswordService,
     private readonly tokenService: TokenService,
     private readonly emailService: EmailService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -59,9 +63,14 @@ export class AuthService implements OnModuleInit {
    * Helper to sanitize user output, removing any sensitive data.
    */
   private sanitizeUser(user: any, email: string, roles: UserRole[]): SanitizedUser {
+    const cnic = typeof user.cnic === 'string' && /^\d{13}$/.test(user.cnic) ? user.cnic : null;
+    const phone = user.identities?.find((identity: { identityType: IdentityType }) => identity.identityType === IdentityType.PHONE)?.normalizedValue;
     return {
       id: user.id,
       email,
+      cnicMasked: cnic ? `${cnic.slice(0, 5)}-*******-${cnic.slice(-1)}` : null,
+      phoneMasked: phone ? `${phone.slice(0, 3)}••••${phone.slice(-2)}` : null,
+      profilePictureUrl: user.employerProfile?.profilePictureUrl ?? user.workerProfile?.profilePictureUrl ?? user.profilePictureUrl ?? null,
       displayName: user.displayName ?? user.employerProfile?.displayName ?? user.workerProfile?.displayName ?? null,
       status: user.status,
       preferredLocale: user.preferredLocale,
@@ -124,6 +133,7 @@ export class AuthService implements OnModuleInit {
       const newUser = await tx.user.create({
         data: {
           cnic: normalizedCnic,
+          termsAcceptedAt: new Date(),
           status: UserStatus.ACTIVE,
           preferredLocale: 'ur-PK',
         },
@@ -188,7 +198,7 @@ export class AuthService implements OnModuleInit {
 
     // Dispatch verification email in background
     const verificationToken = this.emailService.generateEmailVerificationToken(user.id, normalizedEmail);
-    await this.emailService.sendVerificationEmail(normalizedEmail, verificationToken);
+    const developmentVerificationUrl = await this.emailService.sendVerificationEmail(normalizedEmail, verificationToken);
 
     return {
       accessToken: session.accessToken,
@@ -196,6 +206,7 @@ export class AuthService implements OnModuleInit {
       tokenType: 'Bearer',
       expiresIn: session.expiresIn,
       user: this.sanitizeUser(user, normalizedEmail, roles),
+      ...(developmentVerificationUrl ? { developmentVerificationUrl } : {}),
     };
   }
 
@@ -236,6 +247,7 @@ export class AuthService implements OnModuleInit {
       const newUser = await tx.user.create({
         data: {
           cnic: normalizedCnic,
+          termsAcceptedAt: new Date(),
           status: UserStatus.ACTIVE,
           preferredLocale: 'ur-PK',
         },
@@ -315,7 +327,7 @@ export class AuthService implements OnModuleInit {
 
     // Dispatch verification email in background
     const verificationToken = this.emailService.generateEmailVerificationToken(user.id, normalizedEmail);
-    await this.emailService.sendVerificationEmail(normalizedEmail, verificationToken);
+    const developmentVerificationUrl = await this.emailService.sendVerificationEmail(normalizedEmail, verificationToken);
 
     return {
       accessToken: session.accessToken,
@@ -323,6 +335,7 @@ export class AuthService implements OnModuleInit {
       tokenType: 'Bearer',
       expiresIn: session.expiresIn,
       user: this.sanitizeUser(user, normalizedEmail, roles),
+      ...(developmentVerificationUrl ? { developmentVerificationUrl } : {}),
     };
   }
 
@@ -425,13 +438,14 @@ export class AuthService implements OnModuleInit {
    * Initiates forgot password workflow.
    * Always returns a generic success message to prevent email enumeration.
    */
-  async forgotPassword(dto: ForgotPasswordDto): Promise<{ message: string }> {
+  async forgotPassword(dto: ForgotPasswordDto): Promise<{ message: string; developmentResetUrl?: string }> {
     const normalizedEmail = dto.email.toLowerCase().trim();
 
     const identity = await this.prisma.userIdentity.findUnique({
       where: { normalizedValue: normalizedEmail },
     });
 
+    let developmentResetUrl: string | null = null;
     if (identity) {
       const rawToken = crypto.randomBytes(32).toString('hex');
       const tokenHash = Uint8Array.from(crypto.createHash('sha256').update(rawToken).digest()) as Uint8Array<ArrayBuffer>;
@@ -445,11 +459,12 @@ export class AuthService implements OnModuleInit {
         },
       });
 
-      await this.emailService.sendPasswordResetEmail(normalizedEmail, rawToken);
+      developmentResetUrl = await this.emailService.sendPasswordResetEmail(normalizedEmail, rawToken);
     }
 
     return {
       message: 'If an account with that email exists, password reset instructions have been sent.',
+      ...(developmentResetUrl ? { developmentResetUrl } : {}),
     };
   }
 
@@ -457,6 +472,9 @@ export class AuthService implements OnModuleInit {
    * Resets password using a validated single-use reset token.
    */
   async resetPassword(dto: ResetPasswordDto): Promise<{ message: string }> {
+    if (dto.newPassword !== dto.confirmPassword) {
+      throw new BadRequestException('Password confirmation does not match');
+    }
     const tokenHash = Uint8Array.from(crypto.createHash('sha256').update(dto.token).digest()) as Uint8Array<ArrayBuffer>;
 
     const tokenRecord = await this.prisma.passwordResetToken.findUnique({
@@ -470,6 +488,13 @@ export class AuthService implements OnModuleInit {
     const newPasswordHash = await this.passwordService.hash(dto.newPassword);
 
     await this.prisma.$transaction(async tx => {
+      const consumed = await tx.passwordResetToken.updateMany({
+        where: { id: tokenRecord.id, consumedAt: null, expiresAt: { gt: new Date() } },
+        data: { consumedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestException('Invalid or expired password reset token');
+      }
       // Update password hash on primary email identity
       await tx.userIdentity.updateMany({
         where: {
@@ -481,15 +506,18 @@ export class AuthService implements OnModuleInit {
         },
       });
 
-      // Mark token consumed
-      await tx.passwordResetToken.update({
-        where: { id: tokenRecord.id },
-        data: { consumedAt: new Date() },
-      });
     });
 
     // Invalidate all active sessions for security
     await this.tokenService.revokeAllUserSessions(tokenRecord.userId);
+
+    await this.notifications.createNotification({
+      recipientUserId: tokenRecord.userId,
+      type: NotificationType.ACCOUNT_SECURITY_ALERT,
+      title: 'Password reset completed',
+      body: 'Your LabourLens account password was reset and active sessions were signed out.',
+      payload: { actionUrl: '/profile?tab=security' },
+    });
 
     return {
       message: 'Password has been reset successfully. Please log in with your new password.',
@@ -524,10 +552,18 @@ export class AuthService implements OnModuleInit {
         data: { verifiedAt: new Date() },
       });
 
-      await tx.user.update({
-        where: { id: decoded.sub },
+      await tx.user.updateMany({
+        where: { id: decoded.sub, status: UserStatus.PENDING_VERIFICATION },
         data: { status: UserStatus.ACTIVE },
       });
+    });
+
+    await this.notifications.createNotification({
+      recipientUserId: decoded.sub,
+      type: NotificationType.ACCOUNT_UPDATED,
+      title: 'Email address verified',
+      body: 'Your email address has been verified successfully.',
+      payload: { actionUrl: '/profile?tab=overview' },
     });
 
     return {
@@ -559,5 +595,93 @@ export class AuthService implements OnModuleInit {
     const roles = user.roleAssignments.map(a => a.role.code as UserRole);
 
     return this.sanitizeUser(user, emailIdentity?.normalizedValue || '', roles);
+  }
+
+  async updateMyProfile(userId: string, dto: UpdateAccountProfileDto): Promise<SanitizedUser> {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, employerProfile: { select: { id: true } }, workerProfile: { select: { id: true } } },
+    });
+    if (!existing) throw new UnauthorizedException('User account not found');
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          ...(dto.displayName !== undefined ? { displayName: dto.displayName } : {}),
+          ...(dto.preferredLocale !== undefined ? { preferredLocale: dto.preferredLocale } : {}),
+          ...(dto.profilePictureUrl !== undefined ? { profilePictureUrl: dto.profilePictureUrl } : {}),
+        },
+      });
+      if (dto.displayName !== undefined && existing.employerProfile) {
+        await tx.employerProfile.update({ where: { userId }, data: { displayName: dto.displayName } });
+      }
+      if (dto.displayName !== undefined && existing.workerProfile) {
+        await tx.workerProfile.update({ where: { userId }, data: { displayName: dto.displayName } });
+      }
+      if (dto.profilePictureUrl !== undefined && existing.employerProfile) {
+        await tx.employerProfile.update({ where: { userId }, data: { profilePictureUrl: dto.profilePictureUrl } });
+      }
+      if (dto.profilePictureUrl !== undefined && existing.workerProfile) {
+        await tx.workerProfile.update({ where: { userId }, data: { profilePictureUrl: dto.profilePictureUrl } });
+      }
+      await tx.auditLog.create({
+        data: {
+          actorUserId: userId,
+          actionVerb: 'PROFILE_UPDATED',
+          targetEntityType: 'USER',
+          targetEntityId: userId,
+          sanitizedChangesJson: {
+            displayNameUpdated: dto.displayName !== undefined,
+            localeUpdated: dto.preferredLocale !== undefined,
+            profilePictureUpdated: dto.profilePictureUrl !== undefined,
+          },
+        },
+      });
+    });
+    return this.getMe(userId);
+  }
+
+  async changeMyPassword(userId: string, dto: ChangePasswordDto): Promise<{ message: string }> {
+    if (dto.newPassword !== dto.confirmNewPassword) {
+      throw new BadRequestException('New password and confirmation do not match');
+    }
+    const identities = await this.prisma.userIdentity.findMany({
+      where: { userId, passwordHash: { not: null } },
+      select: { id: true, passwordHash: true },
+    });
+    const credential = identities.find((identity) => identity.passwordHash);
+    if (!credential?.passwordHash || !(await this.passwordService.compare(dto.currentPassword, credential.passwordHash))) {
+      throw new UnauthorizedException('Current password is incorrect');
+    }
+    if (await this.passwordService.compare(dto.newPassword, credential.passwordHash)) {
+      throw new BadRequestException('Choose a password you have not used for this account');
+    }
+
+    const passwordHash = await this.passwordService.hash(dto.newPassword);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.userIdentity.updateMany({ where: { userId, passwordHash: { not: null } }, data: { passwordHash } });
+      await tx.user.update({ where: { id: userId }, data: { passwordChangedAt: new Date() } });
+      await tx.authSession.updateMany({ where: { userId, revokedAt: null }, data: { revokedAt: new Date() } });
+      await tx.auditLog.create({
+        data: {
+          actorUserId: userId,
+          actionVerb: 'PASSWORD_CHANGED',
+          targetEntityType: 'USER',
+          targetEntityId: userId,
+          sanitizedChangesJson: { allSessionsRevoked: true },
+        },
+      });
+    });
+
+    await this.notifications.createNotification({
+      recipientUserId: userId,
+      type: NotificationType.ACCOUNT_SECURITY_ALERT,
+      title: 'Password changed',
+      body: 'Your account password was changed and active sessions were signed out.',
+      payload: { actionUrl: '/profile?tab=security' },
+    });
+
+    return { message: 'Password changed. Sign in again with your new password.' };
   }
 }

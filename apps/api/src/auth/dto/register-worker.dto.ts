@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsString, MinLength, MaxLength, Matches, IsOptional, IsEnum, IsInt, Min, IsUUID, IsArray, IsBoolean } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString, MinLength, MaxLength, Matches, IsOptional, IsEnum, IsInt, Min, IsUUID, IsArray, IsBoolean, Equals } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { EngagementType } from '@prisma/client';
 
@@ -25,9 +25,9 @@ export class RegisterWorkerDto {
   @IsNotEmpty({ message: 'Password confirmation is required' })
   confirmPassword?: string;
 
-  @IsOptional()
   @IsBoolean()
-  acceptTerms?: boolean;
+  @Equals(true, { message: 'Terms acceptance is required' })
+  acceptTerms: boolean;
 
   @IsString()
   @IsNotEmpty({ message: 'Display name is required' })
@@ -35,8 +35,8 @@ export class RegisterWorkerDto {
   @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
   displayName: string;
 
-  @IsOptional()
   @IsString()
+  @IsNotEmpty({ message: 'Phone number is required' })
   @MaxLength(30)
   @Matches(/^(\+92|0)[0-9]{10}$/, { message: 'Phone must be a valid Pakistani phone number (+92300... or 0300...)' })
   phone?: string;

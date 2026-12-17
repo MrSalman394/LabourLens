@@ -220,4 +220,173 @@ export class ProfileCompletionService {
       breakdown,
     };
   }
+
+  /**
+   * Computes admin profile completion percentage.
+   */
+  calculateAdminCompletion(user: any, address?: any): ProfileCompletionResult {
+    const breakdown: Record<string, { weight: number; completed: boolean; label: string }> = {
+      displayName: {
+        weight: 25,
+        completed: Boolean(user.displayName && user.displayName.trim().length >= 2),
+        label: 'Administrator Full Name',
+      },
+      photo: {
+        weight: 20,
+        completed: Boolean(user.profilePictureUrl && user.profilePictureUrl.length > 5),
+        label: 'Profile Picture',
+      },
+      bio: {
+        weight: 20,
+        completed: Boolean(user.bio && user.bio.trim().length >= 10),
+        label: 'Administrative Role Biography',
+      },
+      location: {
+        weight: 15,
+        completed: Boolean(address && address.city),
+        label: 'City Location',
+      },
+      security: {
+        weight: 20,
+        completed: Boolean(user.passwordChangedAt),
+        label: 'Password Customized / Security Verified',
+      },
+    };
+
+    let totalScore = 0;
+    const suggestions: string[] = [];
+
+    for (const key of Object.keys(breakdown)) {
+      const item = breakdown[key];
+      if (item.completed) {
+        totalScore += item.weight;
+      } else {
+        switch (key) {
+          case 'displayName':
+            suggestions.push('Add your administrator display name.');
+            break;
+          case 'photo':
+            suggestions.push('Upload an administrative profile photo.');
+            break;
+          case 'bio':
+            suggestions.push('Add a short bio describing your administrative oversight responsibilities.');
+            break;
+          case 'location':
+            suggestions.push('Set your operational city.');
+            break;
+          case 'security':
+            suggestions.push('Update your initial password to enhance account security.');
+            break;
+        }
+      }
+    }
+
+    return {
+      percentage: Math.min(100, totalScore),
+      suggestions,
+      isProfileComplete: totalScore >= 80,
+      breakdown,
+    };
+  }
+
+  /**
+   * Computes moderator profile completion percentage.
+   */
+  calculateModeratorCompletion(user: any, address?: any): ProfileCompletionResult {
+    const breakdown: Record<string, { weight: number; completed: boolean; label: string }> = {
+      displayName: {
+        weight: 25,
+        completed: Boolean(user.displayName && user.displayName.trim().length >= 2),
+        label: 'Moderator Name',
+      },
+      photo: {
+        weight: 20,
+        completed: Boolean(user.profilePictureUrl && user.profilePictureUrl.length > 5),
+        label: 'Profile Picture',
+      },
+      bio: {
+        weight: 20,
+        completed: Boolean(user.bio && user.bio.trim().length >= 10),
+        label: 'Moderation Responsibilities Bio',
+      },
+      location: {
+        weight: 15,
+        completed: Boolean(address && address.city),
+        label: 'City Location',
+      },
+      security: {
+        weight: 20,
+        completed: Boolean(user.passwordChangedAt),
+        label: 'Security Settings Verified',
+      },
+    };
+
+    let totalScore = 0;
+    const suggestions: string[] = [];
+
+    for (const key of Object.keys(breakdown)) {
+      const item = breakdown[key];
+      if (item.completed) {
+        totalScore += item.weight;
+      } else {
+        switch (key) {
+          case 'displayName':
+            suggestions.push('Add your moderator name.');
+            break;
+          case 'photo':
+            suggestions.push('Upload a profile picture.');
+            break;
+          case 'bio':
+            suggestions.push('Add a bio describing your trust & safety responsibilities.');
+            break;
+          case 'location':
+            suggestions.push('Set your assigned regional city.');
+            break;
+          case 'security':
+            suggestions.push('Update your password.');
+            break;
+        }
+      }
+    }
+
+    return {
+      percentage: Math.min(100, totalScore),
+      suggestions,
+      isProfileComplete: totalScore >= 80,
+      breakdown,
+    };
+  }
+
+  /**
+   * Computes profile completion dynamically based on the user's role.
+   */
+  calculateCompletionForUser(user: any, roles: string[], address?: any): ProfileCompletionResult {
+    if (roles.includes('WORKER') && user.workerProfile) {
+      return this.calculateWorkerCompletion(
+        { ...user.workerProfile, profilePictureUrl: user.profilePictureUrl || user.workerProfile.profilePictureUrl },
+        address,
+      );
+    }
+    if (roles.includes('EMPLOYER') && user.employerProfile) {
+      return this.calculateEmployerCompletion(
+        { ...user.employerProfile, profilePictureUrl: user.profilePictureUrl || user.employerProfile.profilePictureUrl },
+        address,
+      );
+    }
+    if (roles.includes('ADMIN')) {
+      return this.calculateAdminCompletion(user, address);
+    }
+    if (roles.includes('MODERATOR')) {
+      return this.calculateModeratorCompletion(user, address);
+    }
+
+    // Default generic completion
+    const score = (user.displayName ? 40 : 0) + (user.profilePictureUrl ? 30 : 0) + (user.bio ? 30 : 0);
+    return {
+      percentage: score,
+      suggestions: score < 100 ? ['Complete your display name and profile picture'] : [],
+      isProfileComplete: score >= 70,
+      breakdown: {},
+    };
+  }
 }

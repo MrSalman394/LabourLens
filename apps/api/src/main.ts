@@ -1,6 +1,8 @@
 import 'reflect-metadata';
 import * as dotenv from 'dotenv';
 import * as path from 'path';
+import * as fs from 'fs';
+import * as express from 'express';
 
 // Load environment configuration
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
@@ -15,6 +17,14 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);
+
+  // Ensure uploads directory exists and serve static uploads
+  const uploadsDir = path.resolve(process.cwd(), 'uploads');
+  const avatarsDir = path.resolve(uploadsDir, 'avatars');
+  if (!fs.existsSync(avatarsDir)) {
+    fs.mkdirSync(avatarsDir, { recursive: true });
+  }
+  app.use('/uploads', express.static(uploadsDir));
 
   // Cookie Parser
   app.use(cookieParser());

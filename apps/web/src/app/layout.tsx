@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   },
 };
 
-const themeBootstrap = `(() => { try { const saved = localStorage.getItem("labourlens-theme"); const preferred = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; document.documentElement.dataset.theme = saved === "dark" || saved === "light" ? saved : preferred; } catch { document.documentElement.dataset.theme = "light"; } })();`;
+const themeBootstrap = `(() => { const preferred = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; let saved = null; try { saved = localStorage.getItem("labourlens-theme"); } catch {} document.documentElement.dataset.theme = saved === "dark" || saved === "light" ? saved : preferred; })();`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (

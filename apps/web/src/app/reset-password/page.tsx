@@ -166,15 +166,15 @@ function ResetPasswordForm() {
               {newPassword.length > 0 && (
                 <div className="mt-2.5 rounded-xl border border-slate-100 bg-slate-50 p-2.5 text-[11px] space-y-1">
                   <div className={`flex items-center gap-1.5 ${hasMinLength ? "text-emerald-700 font-medium" : "text-slate-400"}`}>
-                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasMinLength ? "text-emerald-600" : "text-slate-300"}`} />
+                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasMinLength ? "text-emerald-600" : "text-slate-500"}`} />
                     <span>Minimum 8 characters</span>
                   </div>
                   <div className={`flex items-center gap-1.5 ${hasUpperCase && hasLowerCase ? "text-emerald-700 font-medium" : "text-slate-400"}`}>
-                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasUpperCase && hasLowerCase ? "text-emerald-600" : "text-slate-300"}`} />
+                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasUpperCase && hasLowerCase ? "text-emerald-600" : "text-slate-500"}`} />
                     <span>Both uppercase and lowercase letters</span>
                   </div>
                   <div className={`flex items-center gap-1.5 ${hasNumber && hasSpecial ? "text-emerald-700 font-medium" : "text-slate-400"}`}>
-                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasNumber && hasSpecial ? "text-emerald-600" : "text-slate-300"}`} />
+                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasNumber && hasSpecial ? "text-emerald-600" : "text-slate-500"}`} />
                     <span>At least one number and one symbol (!@#$%^&*)</span>
                   </div>
                 </div>

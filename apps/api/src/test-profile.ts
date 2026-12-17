@@ -60,6 +60,7 @@ async function runProfileAutomatedTests() {
       confirmPassword: testPassword,
       displayName: 'Tariq Mehmood',
       phone: '+923001112233',
+      acceptTerms: true,
       gender: 'MALE',
       experienceMonths: 36,
       preferredEngagementType: 'DAILY',
@@ -76,6 +77,8 @@ async function runProfileAutomatedTests() {
       password: testPassword,
       confirmPassword: testPassword,
       displayName: 'Second Worker',
+      phone: '+923001112234',
+      acceptTerms: true,
     });
     worker2Token = worker2Reg.body.accessToken;
     worker2UserId = worker2Reg.body.user.id;
@@ -89,6 +92,7 @@ async function runProfileAutomatedTests() {
       displayName: 'Kashif Builders',
       employerType: 'CONTRACTOR',
       phone: '+923004445566',
+      acceptTerms: true,
     });
     employerToken = employerReg.body.accessToken;
     employerUserId = employerReg.body.user.id;
@@ -126,6 +130,7 @@ async function runProfileAutomatedTests() {
         dateOfBirth: '1992-05-15',
         expectedWageDailyMinor: 3500,
         expectedWageHourlyMinor: 600,
+        expectedWageProjectMinor: 45000,
         languages: ['ur-PK', 'en-US', 'pa-PK'],
         availabilityStatus: 'AVAILABLE',
       });
@@ -143,6 +148,34 @@ async function runProfileAutomatedTests() {
     console.log(`✓ Passed: Worker profile updated. New Completion: ${updateWorkerRes.body.completion.percentage}%`);
 
     // -----------------------------------------------------------
+    const invalidProfileAddress = await request(server)
+      .put('/workers/profile/me/address')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .send({ locality: 'F-10', city: 'Islamabad', province: 'ICT', shareLocation: true });
+    if (invalidProfileAddress.status !== 400) {
+      throw new Error('Sharing coordinates without both coordinates must be rejected');
+    }
+
+    const workerPreferencesRes = await request(server)
+      .put('/workers/profile/me/preferences')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .send({
+        preferredCities: ['Lahore'],
+        preferredWorkRadiusKm: 30,
+        preferredSchedule: ['MON', 'FRI'],
+        liveInPreference: 'LIVE_OUT',
+      });
+    if (workerPreferencesRes.status !== 200 ||
+        workerPreferencesRes.body.profile.preferences.preferredCities[0] !== 'Lahore') {
+      throw new Error(`Worker preference persistence failed: ${JSON.stringify(workerPreferencesRes.body)}`);
+    }
+    const projectRateRes = await request(server)
+      .get('/workers/profile/me')
+      .set('Authorization', `Bearer ${workerToken}`);
+    if (projectRateRes.body.profile.expectedWageProjectMinor !== 45000) {
+      throw new Error('Project wage did not persist or serialize correctly');
+    }
+
     // TEST 3: Skills Management
     // -----------------------------------------------------------
     console.log('\n[TEST 3] Testing Taxonomy & PUT /workers/profile/me/skills...');
@@ -351,6 +384,11 @@ async function runProfileAutomatedTests() {
         preferredEngagementTypes: ['DAILY', 'PROJECT'],
         minExperienceMonths: 24,
         preferredLanguages: ['ur-PK', 'en-US'],
+        budgetMinMinor: 10000,
+        budgetMaxMinor: 60000,
+        preferredCities: ['Islamabad'],
+        preferredWorkSchedule: ['MON', 'SAT'],
+        liveInPreference: 'EITHER',
       });
     if (prefRes.status !== 200) {
       throw new Error('Failed to update employer preferences');
@@ -363,6 +401,7 @@ async function runProfileAutomatedTests() {
         locality: 'Blue Area',
         city: 'Islamabad',
         province: 'Islamabad Capital Territory',
+        shareLocation: true,
         latitude: 33.7153,
         longitude: 73.0645,
       });
@@ -401,8 +440,16 @@ async function runProfileAutomatedTests() {
       throw new Error(`Expected 200 OK for public worker, got ${publicWorkerRes.status}`);
     }
     const publicWorker = publicWorkerRes.body;
-    if ((publicWorker as any).email || (publicWorker as any).phone || (publicWorker as any).streetAddress) {
+    if ((publicWorker as any).email || (publicWorker as any).phone || (publicWorker as any).cnic || (publicWorker as any).streetAddress) {
       throw new Error('SECURITY VIOLATION: Private contact info or exact address leaked in public profile!');
+    }
+    const disableLocationRes = await request(server)
+      .put('/workers/profile/me/address')
+      .set('Authorization', `Bearer ${workerToken}`)
+      .send({ locality: 'Gulberg III', city: 'Lahore', province: 'Punjab', shareLocation: false });
+    if (disableLocationRes.status !== 200 || disableLocationRes.body.address.locationConsent !== false ||
+        disableLocationRes.body.address.latitude !== null || disableLocationRes.body.address.longitude !== null) {
+      throw new Error('Turning off location consent must clear shared coordinates');
     }
     if (!publicWorker.safetyNotice) {
       throw new Error('Safety disclaimer missing from public worker profile');

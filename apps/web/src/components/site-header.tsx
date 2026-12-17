@@ -10,7 +10,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 const navigation = [
   { label: "Home", href: "#home", id: "home" },
   { label: "Find Workers", href: "#discovery", id: "discovery" },
-  { label: "Find Jobs", href: "#jobs", id: "jobs" },
+  { label: "Find Jobs", href: "/jobs", id: "jobs" },
   { label: "Categories", href: "#categories", id: "categories" },
   { label: "How it works", href: "#how-it-works", id: "how-it-works" },
   { label: "About", href: "#about", id: "about" },
@@ -66,7 +66,7 @@ export function SiteHeader() {
           {navigation.map((item) => <a key={item.id} href={item.href} className={navLinkClass(item.id)}>{item.label}</a>)}
         </nav>
 
-        <div className="hidden shrink-0 items-center gap-2 md:flex">
+        <div className="hidden shrink-0 items-center gap-2 xl:flex">
           <ThemeToggle />
           <Link href="/login" className="header-login">Login</Link>
           <Link href="/register" className="header-create">Create account</Link>

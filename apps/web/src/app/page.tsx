@@ -11,6 +11,7 @@ import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
 import { ScrollRevealObserver } from "@/components/scroll-reveal-observer";
 import { LandingFaq, LandingSearch } from "@/components/landing-interactions";
+import { LiveJobPreview } from "@/components/jobs/live-job-preview";
 
 const categoryGroups = [
   { icon: House, title: "Domestic services", description: "Reliable help for everyday life at home.", skills: ["Cook", "Cleaner", "Housekeeper", "Babysitter", "Caregiver", "Gardener", "Laundry assistant"] },
@@ -98,7 +99,7 @@ export default function HomePage() {
               <div className="grid gap-4 p-4 sm:p-5 md:grid-cols-[1.08fr_.92fr]">
                 <div className="worker-preview-card">
                   <div className="flex items-start gap-3">
-                    <div className="hero-profile-photo"><Image src={workers[0].image} alt="Stock portrait for fictional demo profile Ayesha K." fill sizes="64px" className="object-cover" /></div>
+                    <div className="hero-profile-photo"><Image src={workers[0].image} alt="Stock portrait for fictional demo profile Ayesha K." fill sizes="64px" unoptimized className="object-cover" /></div>
                     <div className="min-w-0 flex-1"><p className="text-[10px] font-semibold uppercase tracking-[.12em] text-slate-400">Sample worker</p><h2 className="mt-1 truncate text-sm font-semibold text-navy">Ayesha K.</h2><p className="mt-1 text-xs text-slate-500">Home cook · 5 years’ experience</p></div>
                     <div className="match-donut"><span>86<small>%</small></span></div>
                   </div>
@@ -143,7 +144,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-10">
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end"><div className="scroll-reveal-left"><SectionHeading label="Explore the marketplace" title="Skills for every kind of work." text="From everyday home support to specialist technical services, start with the work that matters to you." /></div><Link href="/register" className="text-link scroll-reveal-right">Explore all skills <ArrowRight className="h-4 w-4" /></Link></div>
           <div className="mt-9 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">{categoryGroups.map((group, index) => { const Icon = group.icon; return <article key={group.title} style={{ transitionDelay: `${index * 70}ms` }} className="category-group-card scroll-reveal-up">
-            <div className="flex items-start justify-between"><span className="category-icon"><Icon className="h-5 w-5" /></span><span className="text-xs font-semibold text-slate-300">0{index + 1}</span></div>
+            <div className="flex items-start justify-between"><span className="category-icon"><Icon className="h-5 w-5" /></span><span className="text-xs font-semibold text-slate-500">0{index + 1}</span></div>
             <h3 className="mt-5 text-base font-semibold text-navy">{group.title}</h3><p className="mt-2 min-h-10 text-xs leading-5 text-slate-500">{group.description}</p>
             <div className="mt-4 flex flex-wrap gap-1.5">{group.skills.map((skill) => <span key={skill} className="category-skill">{skill}</span>)}</div>
             <Link href="/register" className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-primary">Explore category <ArrowRight className="h-3.5 w-3.5" /></Link>
@@ -155,7 +156,7 @@ export default function HomePage() {
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-10">
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end"><div className="scroll-reveal-left"><SectionHeading label="Direct hiring" title="Find your worker. Send a direct request." text="Explore sample professional profiles and see how skills, experience, location, offers, and evidence could be compared." /></div><DemoLabel>Fictional sample profiles</DemoLabel></div>
           <div className="mt-9 grid gap-5 lg:grid-cols-3">{workers.map((worker, index) => <article key={worker.name} style={{ transitionDelay: `${index * 90}ms` }} className="worker-card scroll-reveal-up">
-            <div className="relative h-48 overflow-hidden bg-gradient-to-br from-blue-100 via-slate-100 to-emerald-50"><Image src={worker.image} alt={`Stock portrait for fictional demonstration profile ${worker.name}`} fill sizes="(max-width: 1024px) 100vw, 33vw" className="object-cover object-center transition-transform duration-500 hover:scale-[1.04]" /><span className="absolute left-3 top-3 rounded-full border border-white/70 bg-white/90 px-2.5 py-1 text-[10px] font-semibold text-slate-600">DEMO PROFILE</span><span className="absolute right-3 top-3 rounded-full bg-navy/90 px-2.5 py-1 text-[10px] font-semibold text-white">{worker.match} illustrative match</span></div>
+            <div className="relative h-48 overflow-hidden bg-gradient-to-br from-blue-100 via-slate-100 to-emerald-50"><Image src={worker.image} alt={`Stock portrait for fictional demonstration profile ${worker.name}`} fill sizes="(max-width: 1024px) 100vw, 33vw" unoptimized className="object-cover object-center transition-transform duration-500 hover:scale-[1.04]" /><span className="absolute left-3 top-3 rounded-full border border-white/70 bg-white/90 px-2.5 py-1 text-[10px] font-semibold text-slate-600">DEMO PROFILE</span><span className="absolute right-3 top-3 rounded-full bg-navy/90 px-2.5 py-1 text-[10px] font-semibold text-white">{worker.match} illustrative match</span></div>
             <div className="p-5"><div className="flex items-start justify-between gap-3"><div><h3 className="text-base font-semibold text-navy">{worker.name}</h3><p className="mt-1 text-sm text-primary">{worker.profession}</p></div><span className="rounded-xl bg-slatebg px-2.5 py-1.5 text-[10px] font-medium text-slate-500">{worker.experience}</span></div>
               <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-xs text-slate-500"><span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5 text-slate-400" />{worker.city} · {worker.area}</span><span className="inline-flex items-center gap-1"><Clock3 className="h-3.5 w-3.5 text-slate-400" />{worker.availability}</span></div>
               <div className="mt-4 flex flex-wrap gap-1.5">{worker.skills.map((skill) => <span key={skill} className="skill-chip">{skill}</span>)}</div>
@@ -168,6 +169,7 @@ export default function HomePage() {
         </div>
       </section>
 
+      <LiveJobPreview />
       <section id="jobs" className="section-pad bg-white">
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-10">
           <div className="flex flex-col justify-between gap-5 md:flex-row md:items-end"><div className="scroll-reveal-left"><SectionHeading label="Open opportunity marketplace" title="Discover work that fits your skills." text="Workers can apply to suitable jobs and share the terms they are looking for. These cards demonstrate the intended experience; they are not live listings." /></div><DemoLabel>Sample opportunities · not live</DemoLabel></div>
@@ -193,7 +195,7 @@ export default function HomePage() {
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4"><div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-400/15 text-blue-200"><Sparkles className="h-5 w-5" /></span><div><p className="text-sm font-semibold">Match explanation</p><p className="mt-1 text-[10px] text-white/45">Illustrative score · demo only</p></div></div><span className="rounded-full border border-amber-200/20 bg-amber-300/10 px-3 py-1.5 text-[10px] font-semibold text-amber-200">NOT A LIVE RESULT</span></div>
             <div className="mt-5 grid gap-5 sm:grid-cols-[.85fr_1.15fr]">
               <div className="rounded-2xl bg-white/[.06] p-4"><p className="text-[10px] font-semibold uppercase tracking-wider text-white/45">Sample job</p><h3 className="mt-2 text-sm font-semibold">Residential electrician</h3><p className="mt-1 text-xs text-white/55">Lahore · project visit</p><div className="mt-4 flex flex-wrap gap-1.5"><span className="dark-chip">Wiring</span><span className="dark-chip">Safety</span><span className="dark-chip">Repairs</span></div><div className="mt-4 border-t border-white/10 pt-3 text-xs"><span className="text-white/45">Budget</span><strong className="float-right font-semibold">PKR 2,500</strong></div></div>
-              <div><div className="flex items-center gap-3"><div className="small-photo"><Image src={workers[1].image} alt="Stock portrait for fictional sample candidate Bilal R." fill sizes="48px" className="object-cover" /></div><div><p className="text-sm font-semibold">Bilal R. <span className="ml-1 rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-medium text-white/60">SAMPLE</span></p><p className="mt-1 text-xs text-white/50">Electrician · Lahore</p></div><div className="ml-auto text-right"><strong className="text-xl font-semibold text-emerald-300">82%</strong><p className="text-[9px] text-white/40">demo score</p></div></div>
+              <div><div className="flex items-center gap-3"><div className="small-photo"><Image src={workers[1].image} alt="Stock portrait for fictional sample candidate Bilal R." fill sizes="48px" unoptimized className="object-cover" /></div><div><p className="text-sm font-semibold">Bilal R. <span className="ml-1 rounded bg-white/10 px-1.5 py-0.5 text-[9px] font-medium text-white/60">SAMPLE</span></p><p className="mt-1 text-xs text-white/50">Electrician · Lahore</p></div><div className="ml-auto text-right"><strong className="text-xl font-semibold text-emerald-300">82%</strong><p className="text-[9px] text-white/40">demo score</p></div></div>
                 <div className="mt-5 space-y-3">{[["Skills", "3 of 4 align", 78], ["Experience", "Relevant", 82], ["Location", "Compatible", 72], ["Budget", "Discuss offer", 58]].map(([label, status, width]) => <div key={label as string}><div className="mb-1.5 flex justify-between text-[10px]"><span className="text-white/60">{label as string}</span><span className="text-white/80">{status as string}</span></div><div className="h-1.5 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-gradient-to-r from-blue-400 to-emerald-300" style={{ width: `${width}%` }} /></div></div>)}</div>
               </div>
             </div>
@@ -250,7 +252,15 @@ export default function HomePage() {
 
       <section id="features" className="section-pad bg-white">
         <div className="mx-auto max-w-[1440px] px-5 sm:px-8 lg:px-10"><div className="scroll-reveal-up"><SectionHeading centered label="A connected employment experience" title="Tools for both sides of work." text="A shared marketplace can support discovery, communication, and clearer hiring conversations." /></div>
-          <div className="mt-9 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{platformFeatures.map(([Icon, title, copy], index) => <article key={title} style={{ transitionDelay: `${(index % 4) * 55}ms` }} className="feature-card scroll-reveal-up"><span className="feature-icon"><Icon className="h-5 w-5" /></span><h3 className="mt-4 text-sm font-semibold text-navy">{title}</h3><p className="mt-2 text-xs leading-5 text-slate-500">{copy}</p></article>)}</div>
+          <div className="feature-marquee mt-9" aria-label="LabourLens marketplace features">
+            <div className="feature-marquee-track">
+              {[0, 1].map((copy) => <div className="feature-marquee-group" key={copy} aria-hidden={copy === 1}>
+                {platformFeatures.map(([Icon, title, description]) => <article key={title} className="feature-card feature-marquee-card">
+                  <span className="feature-icon"><Icon className="h-5 w-5" /></span><h3 className="mt-4 text-sm font-semibold text-navy">{title}</h3><p className="mt-2 text-xs leading-5 text-slate-500">{description}</p>
+                </article>)}
+              </div>)}
+            </div>
+          </div>
           <p className="mt-5 text-center text-xs text-slate-400">Messaging, negotiation, hiring confirmation, and related marketplace tools shown here describe the product direction. Availability depends on backend integration.</p>
         </div>
       </section>

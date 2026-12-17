@@ -77,7 +77,15 @@ export class EmployerProfileService {
         hiringPreferences: employer.hiringPreferences,
         createdAt: employer.createdAt,
         updatedAt: employer.updatedAt,
-        user: employer.user,
+        user: employer.user ? {
+          ...employer.user,
+          identities: employer.user.identities?.map((identity) => ({
+            ...identity,
+            normalizedValue: identity.identityType === 'CNIC' && /^\d{13}$/.test(identity.normalizedValue)
+              ? `${identity.normalizedValue.slice(0, 5)}-*******-${identity.normalizedValue.slice(-1)}`
+              : identity.normalizedValue,
+          })),
+        } : employer.user,
       },
       stats: {
         totalJobPostings: totalJobs,
@@ -97,6 +105,7 @@ export class EmployerProfileService {
             latitude: address.approximateLatitude ? Number(address.approximateLatitude) : null,
             longitude: address.approximateLongitude ? Number(address.approximateLongitude) : null,
             isExactPrivate: address.isExactPrivate,
+            locationConsent: address.locationConsent,
           }
         : null,
       completion,
@@ -150,6 +159,10 @@ export class EmployerProfileService {
       ...(dto.minExperienceMonths !== undefined ? { minExperienceMonths: dto.minExperienceMonths } : {}),
       ...(dto.preferredLanguages !== undefined ? { preferredLanguages: dto.preferredLanguages } : {}),
       ...(dto.budgetMaxMinor !== undefined ? { budgetMaxMinor: dto.budgetMaxMinor } : {}),
+      ...(dto.budgetMinMinor !== undefined ? { budgetMinMinor: dto.budgetMinMinor } : {}),
+      ...(dto.preferredWorkSchedule !== undefined ? { preferredWorkSchedule: dto.preferredWorkSchedule } : {}),
+      ...(dto.preferredCities !== undefined ? { preferredCities: dto.preferredCities } : {}),
+      ...(dto.liveInPreference !== undefined ? { liveInPreference: dto.liveInPreference } : {}),
     };
 
     await this.prisma.employerProfile.update({
@@ -182,8 +195,9 @@ export class EmployerProfileService {
           province: dto.province,
           postalCode: dto.postalCode !== undefined ? dto.postalCode : address.postalCode,
           countryCode: dto.countryCode || address.countryCode,
-          approximateLatitude: dto.latitude,
-          approximateLongitude: dto.longitude,
+          approximateLatitude: dto.shareLocation ? dto.latitude : null,
+          approximateLongitude: dto.shareLocation ? dto.longitude : null,
+          locationConsent: dto.shareLocation === true,
           isExactPrivate: dto.isExactPrivate !== undefined ? dto.isExactPrivate : address.isExactPrivate,
         },
       });
@@ -199,15 +213,20 @@ export class EmployerProfileService {
           province: dto.province,
           postalCode: dto.postalCode || null,
           countryCode: dto.countryCode || 'PK',
-          approximateLatitude: dto.latitude,
-          approximateLongitude: dto.longitude,
+          approximateLatitude: dto.shareLocation ? dto.latitude : null,
+          approximateLongitude: dto.shareLocation ? dto.longitude : null,
+          locationConsent: dto.shareLocation === true,
           isExactPrivate: dto.isExactPrivate ?? true,
         },
       });
     }
 
     // Update PostGIS geography(Point, 4326)
-    await this.spatialService.updateAddressLocation(address.id, dto.longitude, dto.latitude);
+    if (dto.shareLocation) {
+      await this.spatialService.updateAddressLocation(address.id, dto.longitude!, dto.latitude!);
+    } else {
+      await this.spatialService.clearAddressLocation(address.id);
+    }
 
     return this.getEmployerProfileByUserId(userId);
   }

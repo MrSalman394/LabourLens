@@ -7,6 +7,7 @@ import {
   Length,
   IsEnum,
   IsBoolean,
+  ValidateIf,
 } from 'class-validator';
 import { AddressType } from '@prisma/client';
 
@@ -47,15 +48,21 @@ export class UpdateAddressDto {
   @Length(2, 2)
   countryCode?: string; // default PK
 
+  @IsOptional()
+  @IsBoolean()
+  shareLocation?: boolean;
+
+  @ValidateIf((dto: UpdateAddressDto) => dto.shareLocation === true)
   @IsNumber()
   @Min(-90)
   @Max(90)
-  latitude!: number; // e.g. 31.5204
+  latitude?: number;
 
+  @ValidateIf((dto: UpdateAddressDto) => dto.shareLocation === true)
   @IsNumber()
   @Min(-180)
   @Max(180)
-  longitude!: number; // e.g. 74.3436
+  longitude?: number;
 
   @IsOptional()
   @IsBoolean()

@@ -28,12 +28,15 @@ export function middleware(request: NextRequest) {
   }
 
   // Redirect authenticated users away from public auth pages to their respective dashboards
+  // If request contains an explicit ?redirect= param, permit viewing /login to re-authenticate
   const isAuthRoute =
     pathname === '/login' ||
     pathname === '/sign-in' ||
     pathname === '/register';
 
-  if (isAuthRoute && isAuthenticated && roles.length > 0) {
+  const hasExplicitRedirect = request.nextUrl.searchParams.has('redirect');
+
+  if (isAuthRoute && isAuthenticated && roles.length > 0 && !hasExplicitRedirect) {
     if (roles.includes('ADMIN')) {
       return NextResponse.redirect(new URL('/admin/dashboard', request.url));
     }
@@ -42,6 +45,9 @@ export function middleware(request: NextRequest) {
     }
     if (roles.includes('WORKER')) {
       return NextResponse.redirect(new URL('/worker/dashboard', request.url));
+    }
+    if (roles.includes('MODERATOR')) {
+      return NextResponse.redirect(new URL('/moderator/dashboard', request.url));
     }
   }
 
@@ -57,6 +63,25 @@ export function middleware(request: NextRequest) {
       if (roles.includes('EMPLOYER')) {
         return NextResponse.redirect(new URL('/employer/dashboard', request.url));
       }
+      return NextResponse.redirect(new URL('/worker/dashboard', request.url));
+    }
+  }
+
+  if ((pathname.startsWith('/profile') || pathname.startsWith('/notifications')) && !isAuthenticated) {
+    const loginUrl = new URL('/login', request.url);
+    loginUrl.searchParams.set('redirect', pathname);
+    return NextResponse.redirect(loginUrl);
+  }
+
+  // Route Protection: /moderator/*
+  if (pathname.startsWith('/moderator')) {
+    if (!isAuthenticated) {
+      const loginUrl = new URL('/login', request.url);
+      loginUrl.searchParams.set('redirect', pathname);
+      return NextResponse.redirect(loginUrl);
+    }
+    if (!roles.includes('MODERATOR') && !roles.includes('ADMIN')) {
+      if (roles.includes('EMPLOYER')) return NextResponse.redirect(new URL('/employer/dashboard', request.url));
       return NextResponse.redirect(new URL('/worker/dashboard', request.url));
     }
   }
@@ -95,6 +120,9 @@ export const config = {
     '/employer/:path*',
     '/worker/:path*',
     '/admin/:path*',
+    '/moderator/:path*',
+    '/profile/:path*',
+    '/notifications/:path*',
     '/dashboard/:path*',
     '/login',
     '/sign-in',

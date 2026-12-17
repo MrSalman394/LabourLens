@@ -26,6 +26,7 @@ import { CreateWorkerQualificationDto, UpdateWorkerQualificationDto } from '../d
 import { UpdateWorkerAvailabilityDto } from '../dto/manage-worker-availability.dto';
 import { UpdateWorkerPortfolioDto } from '../dto/manage-worker-portfolio.dto';
 import { UpdateAddressDto } from '../dto/update-address.dto';
+import { UpdateWorkerPreferencesDto } from '../dto/update-worker-preferences.dto';
 
 @Controller('workers')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -45,6 +46,15 @@ export class WorkerProfileController {
     @Body() dto: UpdateWorkerProfileDto,
   ) {
     return this.workerProfileService.updateWorkerProfile(user.id, dto);
+  }
+
+  @Put('profile/me/preferences')
+  @Roles(UserRole.WORKER, UserRole.ADMIN)
+  async updateMyPreferences(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateWorkerPreferencesDto,
+  ) {
+    return this.workerProfileService.updatePreferences(user.id, dto);
   }
 
   @Put('profile/me/skills')

@@ -82,8 +82,10 @@ enum UrgencyLevel {
 enum JobStatus {
   DRAFT
   PUBLISHED
+  PAUSED
   IN_SELECTION
   FILLED
+  CLOSED
   COMPLETED
   CANCELLED
 }
@@ -102,12 +104,14 @@ enum ApplicationStatus {
   VIEWED
   SHORTLISTED
   INTERVIEW_SCHEDULED
+  ACCEPTED
   HIRED
   REJECTED
   WITHDRAWN
 }
 
 enum HireStatus {
+  PENDING_WORKER_CONFIRMATION
   ACTIVE
   COMPLETED
   CANCELLED
@@ -199,9 +203,19 @@ enum ExtractionReviewStatus {
 
 enum NotificationType {
   APPLICATION_RECEIVED
+  APPLICATION_STATUS_CHANGED
   APPLICATION_SHORTLISTED
+  INTERVIEW_REQUESTED
   APPLICATION_ACCEPTED
+  APPLICATION_REJECTED
+  HIRE_PROPOSED
   HIRE_CONFIRMED
+  HIRE_DECLINED
+  JOB_UPDATED
+  COMPLAINT_UPDATED
+  VERIFICATION_STATUS_UPDATED
+  ACCOUNT_SECURITY_ALERT
+  ACCOUNT_UPDATED
   NEW_MESSAGE
   PAYMENT_RECEIVED
   REVIEW_SUBMITTED
@@ -281,6 +295,16 @@ model User {
   // Nullable during staged migration so existing users can add their real CNIC without data invention.
   cnic            String?     @unique(map: "users_cnic_key") @map("cnic") @db.VarChar(13)
   displayName     String?     @map("display_name") @db.VarChar(120)
+  profilePictureUrl String?   @map("profile_picture_url") @db.Text
+  phone             String?     @map("phone") @db.VarChar(32)
+  bio               String?     @map("bio") @db.Text
+  privacySettings   Json?       @map("privacy_settings")
+  notificationPreferences Json? @map("notification_preferences")
+  moderatorMeta     Json?       @map("moderator_meta")
+  accountDeletionRequestedAt DateTime? @map("account_deletion_requested_at") @db.Timestamptz(6)
+  deletionReason    String?     @map("deletion_reason") @db.Text
+  passwordChangedAt DateTime? @map("password_changed_at") @db.Timestamptz(6)
+  termsAcceptedAt DateTime? @map("terms_accepted_at") @db.Timestamptz(6)
   status          UserStatus  @default(ACTIVE)
   preferredLocale String      @default("ur-PK") @map("preferred_locale") @db.VarChar(10)
   createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -295,6 +319,7 @@ model User {
   employerProfile      EmployerProfile?
   workerProfile        WorkerProfile?
   addresses            Address[]
+  savedJobs            SavedJob[]
   applicationEvents    ApplicationEvent[]
   employerHires        Hire[]               @relation("EmployerHires")
   workerHires          Hire[]               @relation("WorkerHires")
@@ -455,7 +480,9 @@ model WorkerProfile {
   expectedWageHourlyMinor  BigInt?            @map("expected_wage_hourly_minor")
   expectedWageDailyMinor   BigInt?            @map("expected_wage_daily_minor")
   expectedWageMonthlyMinor BigInt?            @map("expected_wage_monthly_minor")
+  expectedWageProjectMinor BigInt?            @map("expected_wage_project_minor")
   preferredEngagementType  EngagementType     @default(ANY) @map("preferred_engagement_type")
+  preferences              Json?
   verificationLevel        VerificationLevel  @default(UNVERIFIED) @map("verification_level")
   profileVisibility        ProfileVisibility  @default(PUBLIC) @map("profile_visibility")
   isAvailable              Boolean            @default(true) @map("is_available")
@@ -619,6 +646,7 @@ model Address {
   approximateLatitude  Decimal?    @map("approximate_latitude") @db.Decimal(9, 6)
   approximateLongitude Decimal?    @map("approximate_longitude") @db.Decimal(9, 6)
   isExactPrivate       Boolean     @default(true) @map("is_exact_private")
+  locationConsent      Boolean     @default(false) @map("location_consent")
   createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
   deletedAt            DateTime?   @map("deleted_at") @db.Timestamptz(6)
 
@@ -648,10 +676,19 @@ model JobPosting {
   payMaxMinor          BigInt         @map("pay_max_minor")
   currency             String         @default("PKR") @db.Char(3)
   requiredWorkersCount Int            @default(1) @map("required_workers_count")
+  requiredExperienceMonths Int        @default(0) @map("required_experience_months")
   urgencyLevel         UrgencyLevel   @default(NORMAL) @map("urgency_level")
   startDate            DateTime       @map("start_date") @db.Date
+  startDateOptional    DateTime?      @map("start_date_optional") @db.Date
   endDate              DateTime?      @map("end_date") @db.Date
-  status               JobStatus      @default(PUBLISHED)
+  durationDescription  String?        @map("duration_description") @db.VarChar(120)
+  workSchedule         String[]       @default([]) @map("work_schedule")
+  qualifications       String[]       @default([])
+  benefits             String[]       @default([])
+  requirementsText     String?        @map("requirements_text") @db.Text
+  liveInPreference     String?        @map("live_in_preference") @db.VarChar(12)
+  genderPreference     String?        @map("gender_preference") @db.VarChar(20)
+  status               JobStatus      @default(DRAFT)
   createdAt            DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
   expiresAt            DateTime?      @map("expires_at") @db.Timestamptz(6)
@@ -662,6 +699,7 @@ model JobPosting {
   category        Category                   @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   requirements    JobRequirement[]
   applications    JobApplication[]
+  savedBy         SavedJob[]
   matchRuns       MatchRun[]
   extractionRuns  RequirementExtractionRun[]
   conversations   Conversation[]
@@ -670,6 +708,19 @@ model JobPosting {
   @@index([status, categoryId, createdAt(sort: Desc)])
   @@index([employerProfileId])
   @@map("job_postings")
+}
+
+model SavedJob {
+  userId       String   @map("user_id") @db.Uuid
+  jobPostingId String   @map("job_posting_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobPosting JobPosting @relation(fields: [jobPostingId], references: [id], onDelete: Cascade)
+
+  @@id([userId, jobPostingId])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("saved_jobs")
 }
 
 // ==========================================
@@ -712,6 +763,7 @@ model JobApplication {
   workerProfile WorkerProfile      @relation(fields: [workerProfileId], references: [id], onDelete: Cascade)
   events        ApplicationEvent[]
   hire          Hire?
+  conversations Conversation[]
 
   @@unique([jobPostingId, workerProfileId])
   @@index([workerProfileId, status])
@@ -964,17 +1016,22 @@ model Review {
 // ==========================================
 
 model Conversation {
-  id           String    @id @default(uuid()) @db.Uuid
-  jobPostingId String?   @map("job_posting_id") @db.Uuid
-  isClosed     Boolean   @default(false) @map("is_closed")
-  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String    @id @default(uuid()) @db.Uuid
+  jobPostingId     String?   @map("job_posting_id") @db.Uuid
+  jobApplicationId String?   @map("job_application_id") @db.Uuid
+  isClosed         Boolean   @default(false) @map("is_closed")
+  lastMessageAt    DateTime? @map("last_message_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  jobPosting   JobPosting?               @relation(fields: [jobPostingId], references: [id], onDelete: SetNull)
-  participants ConversationParticipant[]
-  messages     Message[]
+  jobPosting     JobPosting?               @relation(fields: [jobPostingId], references: [id], onDelete: SetNull)
+  jobApplication JobApplication?           @relation(fields: [jobApplicationId], references: [id], onDelete: SetNull)
+  participants   ConversationParticipant[]
+  messages       Message[]
 
   @@index([jobPostingId])
+  @@index([jobApplicationId])
+  @@index([lastMessageAt(sort: Desc)])
   @@map("conversations")
 }
 
@@ -1038,6 +1095,8 @@ model Complaint {
   complainantUserId String            @map("complainant_user_id") @db.Uuid
   accusedUserId     String?           @map("accused_user_id") @db.Uuid
   jobPostingId      String?           @map("job_posting_id") @db.Uuid
+  conversationId    String?           @map("conversation_id") @db.Uuid
+  messageId         String?           @map("message_id") @db.Uuid
   category          ComplaintCategory
   severity          SeverityLevel     @default(MEDIUM)
   description       String            @db.Text
@@ -1052,6 +1111,7 @@ model Complaint {
 
   @@index([complainantUserId])
   @@index([accusedUserId])
+  @@index([conversationId])
   @@index([status, severity])
   @@map("complaints")
 }

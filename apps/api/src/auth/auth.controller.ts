@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Body,
   UseGuards,
   Req,
@@ -18,6 +19,8 @@ import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
+import { UpdateAccountProfileDto } from './dto/update-account-profile.dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { Roles } from './decorators/roles.decorator';
@@ -26,6 +29,7 @@ import { Public } from './decorators/public.decorator';
 import { AuthenticatedUser, AuthTokensResponse, TokenRefreshResponse, SanitizedUser } from './interfaces/auth.interfaces';
 import { UserRole } from '@prisma/client';
 import { Request, Response } from 'express';
+import { Throttle } from '@nestjs/throttler';
 
 @Controller('auth')
 export class AuthController {
@@ -33,7 +37,7 @@ export class AuthController {
 
   private setAuthCookies(res: Response, accessToken: string, refreshToken?: string) {
     const isProduction = process.env.NODE_ENV === 'production';
-    res.cookie('accessToken', accessToken, {
+    res.cookie('labourlens_access_token', accessToken, {
       httpOnly: true,
       secure: isProduction,
       sameSite: 'lax',
@@ -41,7 +45,7 @@ export class AuthController {
       maxAge: 15 * 60 * 1000,
     });
     if (refreshToken) {
-      res.cookie('refreshToken', refreshToken, {
+      res.cookie('labourlens_refresh_token', refreshToken, {
         httpOnly: true,
         secure: isProduction,
         sameSite: 'lax',
@@ -52,11 +56,12 @@ export class AuthController {
   }
 
   private clearAuthCookies(res: Response) {
-    res.clearCookie('accessToken', { path: '/' });
-    res.clearCookie('refreshToken', { path: '/' });
+    res.clearCookie('labourlens_access_token', { path: '/' });
+    res.clearCookie('labourlens_refresh_token', { path: '/' });
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('register/employer')
   @HttpCode(HttpStatus.CREATED)
   async registerEmployer(
@@ -73,6 +78,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('register/worker')
   @HttpCode(HttpStatus.CREATED)
   async registerWorker(
@@ -89,6 +95,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 10, ttl: 60000 } })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(
@@ -112,7 +119,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<TokenRefreshResponse> {
-    const rawToken = dto.refreshToken || req.cookies?.['refreshToken'];
+    const rawToken = dto.refreshToken || req.cookies?.['labourlens_refresh_token'];
     if (!rawToken) {
       throw new UnauthorizedException('Refresh token is required');
     }
@@ -132,7 +139,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<{ message: string }> {
-    const rawToken = dto.refreshToken || req.cookies?.['refreshToken'];
+    const rawToken = dto.refreshToken || req.cookies?.['labourlens_refresh_token'];
     this.clearAuthCookies(res);
     if (rawToken) {
       return this.authService.logout({ refreshToken: rawToken });
@@ -141,13 +148,15 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 3, ttl: 60000 } })
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
-  async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<{ message: string }> {
+  async forgotPassword(@Body() dto: ForgotPasswordDto): Promise<{ message: string; developmentResetUrl?: string }> {
     return this.authService.forgotPassword(dto);
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   async resetPassword(@Body() dto: ResetPasswordDto): Promise<{ message: string }> {
@@ -155,6 +164,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle({ default: { limit: 5, ttl: 60000 } })
   @Post('verify-email')
   @HttpCode(HttpStatus.OK)
   async verifyEmail(@Body() dto: VerifyEmailDto): Promise<{ message: string }> {
@@ -165,6 +175,25 @@ export class AuthController {
   @Get('me')
   async getMe(@CurrentUser() user: AuthenticatedUser): Promise<SanitizedUser> {
     return this.authService.getMe(user.id);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Patch('profile')
+  async updateMyProfile(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpdateAccountProfileDto,
+  ): Promise<SanitizedUser> {
+    return this.authService.updateMyProfile(user.id, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  async changeMyPassword(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: ChangePasswordDto,
+  ): Promise<{ message: string }> {
+    return this.authService.changeMyPassword(user.id, dto);
   }
 
   // --- Role-Based Protected Endpoints for Testing RBAC ---

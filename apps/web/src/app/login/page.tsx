@@ -50,6 +50,7 @@ function LoginForm() {
         if (redirectParam.startsWith("/admin") && !roles.includes("ADMIN")) {
           // Prevent non-admin redirect to admin
           if (roles.includes("EMPLOYER")) router.push("/employer/dashboard");
+          else if (roles.includes("MODERATOR")) router.push("/moderator/dashboard");
           else router.push("/worker/dashboard");
           return;
         }
@@ -72,6 +73,8 @@ function LoginForm() {
         router.push("/employer/dashboard");
       } else if (roles.includes("WORKER")) {
         router.push("/worker/dashboard");
+      } else if (roles.includes("MODERATOR")) {
+        router.push("/moderator/dashboard");
       } else {
         router.push("/");
       }

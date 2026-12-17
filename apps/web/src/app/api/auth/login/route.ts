@@ -1,11 +1,20 @@
 import { NextResponse } from 'next/server';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_BASE_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { cnic, password, rememberMe } = body;
+    const cnic = typeof body?.cnic === 'string' ? body.cnic.replace(/[\s-]/g, '') : '';
+    const password = typeof body?.password === 'string' ? body.password : '';
+    const rememberMe = body?.rememberMe === true;
+
+    if (!/^\d{13}$/.test(cnic)) {
+      return NextResponse.json({ message: 'Enter a valid CNIC with exactly 13 digits.' }, { status: 400 });
+    }
+    if (!password) {
+      return NextResponse.json({ message: 'Password is required.' }, { status: 400 });
+    }
 
     const backendRes = await fetch(`${API_BASE_URL}/auth/login`, {
       method: 'POST',
@@ -49,13 +58,6 @@ export async function POST(request: Request) {
       maxAge,
     });
 
-    response.cookies.set('accessToken', accessToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
-      path: '/',
-      maxAge,
-    });
 
     response.cookies.set('labourlens_refresh_token', refreshToken, {
       httpOnly: true,
@@ -65,13 +67,6 @@ export async function POST(request: Request) {
       maxAge: 7 * 24 * 60 * 60,
     });
 
-    response.cookies.set('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 7 * 24 * 60 * 60,
-    });
 
     // Store user role for Next.js Edge Middleware route verification
     response.cookies.set('labourlens_user_role', JSON.stringify(user.roles || []), {
@@ -81,11 +76,13 @@ export async function POST(request: Request) {
       path: '/',
       maxAge: 7 * 24 * 60 * 60,
     });
+    response.headers.set('Cache-Control', 'no-store');
 
     return response;
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : 'An error occurred during sign in';
     return NextResponse.json(
-      { message: error.message || 'An error occurred during sign in' },
+      { message },
       { status: 500 },
     );
   }

@@ -15,12 +15,16 @@ import { OwnershipGuard } from './guards/ownership.guard';
   imports: [
     PassportModule.register({ defaultStrategy: 'jwt' }),
     JwtModule.registerAsync({
-      useFactory: () => ({
-        secret: process.env.JWT_SECRET || 'labourlens_default_jwt_secret_min_32_chars',
-        signOptions: {
-          expiresIn: (process.env.JWT_EXPIRES_IN || '15m') as any,
-        },
-      }),
+      useFactory: () => {
+        const secret = process.env.JWT_SECRET;
+        if (!secret || secret.length < 32) {
+          throw new Error('JWT_SECRET must be configured with at least 32 characters');
+        }
+        return {
+          secret,
+          signOptions: { expiresIn: (process.env.JWT_EXPIRES_IN || '15m') as any },
+        };
+      },
     }),
   ],
   controllers: [AuthController],

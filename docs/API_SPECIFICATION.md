@@ -167,6 +167,40 @@
 
 ---
 
+## Admin Read APIs
+
+### `GET /admin/overview`
+
+- **Access:** Authenticated account with the `ADMIN` role.
+- **Purpose:** Returns aggregate counts and recent records from the existing PostgreSQL tables for users, jobs, applications, hires, complaints, verification records, matching runs, and audit logs.
+- **Privacy:** Does not return CNIC values. Recent registration records contain display name, status, role codes, and creation date only.
+- **Caching:** The frontend proxy requests this endpoint with `cache: no-store`.
+
+### `GET /admin/users`
+
+- **Access:** Authenticated account with the `ADMIN` role.
+- **Query parameters:** `q` (name/email or exact 13-digit CNIC, optionally hyphenated), `role` (`ADMIN`, `MODERATOR`, `EMPLOYER`, `WORKER`), `status` (`ACTIVE`, `PENDING_VERIFICATION`, `SUSPENDED`, `BANNED`, `DEACTIVATED`), `page` (default `1`), and `limit` (default `25`, maximum `100`).
+- **Response:** Paginated account summary with name, email, role codes, status, registration date, and a masked CNIC (`12345-*******-7`).
+- **Mutation policy:** This endpoint is read-only. Account suspension, credential reset, role changes, and profile edits are not available through it.
+
+## Self-Service Account Profile
+
+All four roles (`ADMIN`, `MODERATOR`, `EMPLOYER`, `WORKER`) may manage only their own account through these authenticated endpoints.
+
+### `PATCH /auth/profile`
+
+- **Access:** Authenticated account; user ID comes from the verified JWT, never from the request body.
+- **Fields:** `displayName` (2–120 characters), `preferredLocale` (`ur-PK` or `en-PK`), and `profilePictureUrl` (HTTPS URL or `null` to clear it).
+- **Behavior:** Updates the existing `users` row and synchronizes display name/photo to existing employer or worker profile rows. Writes an audit event containing changed-field flags only.
+- **Privacy:** Response contains masked CNIC/phone values. Email and phone changes require a separate verification workflow and are intentionally read-only here.
+- **Images:** The current platform has URL-based photo fields and no file/object-storage service. This endpoint accepts an HTTPS image URL; it does not upload or store image files.
+
+### `POST /auth/change-password`
+
+- **Access:** Authenticated account; the current password is required.
+- **Fields:** `currentPassword`, `newPassword`, `confirmNewPassword`. New password must be 8–64 characters with uppercase, lowercase, digit, and special character.
+- **Behavior:** Verifies and hashes with Argon2id, records an audit event without password values, revokes all refresh sessions, and advances the JWT password version so existing access tokens are rejected.
+
 ## 5. WebSockets Gateway (Real-Time Safety & Attendance)
 
 - **Gateway URL**: `wss://api.labourlens.io/events` (Socket.io namespace: `/events`)

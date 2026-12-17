@@ -51,6 +51,7 @@ export default function RegisterPage() {
   // Submission States
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [verificationUrl, setVerificationUrl] = useState<string | null>(null);
 
   // Password Strength Evaluation
   const hasMinLength = password.length >= 8;
@@ -90,31 +91,33 @@ export default function RegisterPage() {
       setError(null);
 
       if (role === "WORKER") {
-        await ApiClient.registerWorker({
+        const result = await ApiClient.registerWorker({
           cnic: normalizedCnic,
           email,
           password,
           confirmPassword,
           displayName,
-          phone: phone || undefined,
+          phone,
           experienceMonths,
           preferredEngagementType,
           acceptTerms,
         });
-        router.push("/worker/dashboard");
+        if (result.developmentVerificationUrl) setVerificationUrl(result.developmentVerificationUrl);
+        else router.push("/worker/dashboard");
       } else {
-        await ApiClient.registerEmployer({
+        const result = await ApiClient.registerEmployer({
           cnic: normalizedCnic,
           email,
           password,
           confirmPassword,
           displayName,
           employerType,
-          phone: phone || undefined,
+          phone,
           companyName: companyName || undefined,
           acceptTerms,
         });
-        router.push("/employer/dashboard");
+        if (result.developmentVerificationUrl) setVerificationUrl(result.developmentVerificationUrl);
+        else router.push("/employer/dashboard");
       }
     } catch (err: any) {
       setError(err.message || "Registration failed. Please check your information and try again.");
@@ -132,6 +135,15 @@ export default function RegisterPage() {
         </div>
 
         <div className="rounded-3xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
+          {verificationUrl ? (
+            <div className="space-y-4">
+              <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-800"><CheckCircle2 className="h-4 w-4" /> Account created</span>
+              <h1 className="text-2xl font-bold text-slate-900">Verify your email</h1>
+              <p className="text-sm leading-6 text-slate-600">A local development email link is available because email delivery is not configured. Open it to verify this email address.</p>
+              <a href={verificationUrl} className="block rounded-xl bg-emerald-800 px-4 py-3 text-center text-sm font-semibold text-white">Verify email address</a>
+              <Link href="/login" className="block text-center text-sm font-medium text-emerald-800">Continue to sign in</Link>
+            </div>
+          ) : <>
           <div className="flex items-center gap-2">
             <span className="rounded-full bg-emerald-50 px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-emerald-800 border border-emerald-200">
               Account Registration
@@ -310,9 +322,12 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-700">Mobile Phone (+92 format, optional)</label>
+              <label className="text-xs font-semibold text-slate-700">Mobile Phone (+92 format)</label>
               <input
                 type="tel"
+                required
+                autoComplete="tel"
+                pattern="(\\+92|0)[0-9]{10}"
                 placeholder="+923001234567"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -346,15 +361,15 @@ export default function RegisterPage() {
               {password.length > 0 && (
                 <div className="mt-2.5 rounded-xl border border-slate-100 bg-slate-50 p-2.5 text-[11px] space-y-1">
                   <div className={`flex items-center gap-1.5 ${hasMinLength ? "text-emerald-700 font-medium" : "text-slate-400"}`}>
-                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasMinLength ? "text-emerald-600" : "text-slate-300"}`} />
+                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasMinLength ? "text-emerald-600" : "text-slate-500"}`} />
                     <span>Minimum 8 characters</span>
                   </div>
                   <div className={`flex items-center gap-1.5 ${hasUpperCase && hasLowerCase ? "text-emerald-700 font-medium" : "text-slate-400"}`}>
-                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasUpperCase && hasLowerCase ? "text-emerald-600" : "text-slate-300"}`} />
+                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasUpperCase && hasLowerCase ? "text-emerald-600" : "text-slate-500"}`} />
                     <span>Both uppercase and lowercase letters</span>
                   </div>
                   <div className={`flex items-center gap-1.5 ${hasNumber && hasSpecial ? "text-emerald-700 font-medium" : "text-slate-400"}`}>
-                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasNumber && hasSpecial ? "text-emerald-600" : "text-slate-300"}`} />
+                    <CheckCircle2 className={`h-3.5 w-3.5 ${hasNumber && hasSpecial ? "text-emerald-600" : "text-slate-500"}`} />
                     <span>At least one number and one symbol (!@#$%^&*)</span>
                   </div>
                 </div>
@@ -419,6 +434,7 @@ export default function RegisterPage() {
               )}
             </button>
           </form>
+          </>}
 
           <p className="mt-6 text-center text-xs text-slate-500">
             Already registered on LabourLens?{" "}

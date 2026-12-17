@@ -12,4 +12,8 @@ export class ResetPasswordDto {
     message: 'Password must include uppercase, lowercase, number, and special character',
   })
   newPassword: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Password confirmation is required' })
+  confirmPassword: string;
 }

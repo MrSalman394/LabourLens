@@ -14,6 +14,7 @@ import { CreateWorkerQualificationDto, UpdateWorkerQualificationDto } from '../d
 import { UpdateWorkerAvailabilityDto } from '../dto/manage-worker-availability.dto';
 import { UpdateWorkerPortfolioDto } from '../dto/manage-worker-portfolio.dto';
 import { UpdateAddressDto } from '../dto/update-address.dto';
+import { UpdateWorkerPreferencesDto } from '../dto/update-worker-preferences.dto';
 import { ProfileVisibility } from '@prisma/client';
 
 @Injectable()
@@ -31,9 +32,19 @@ export class WorkerProfileService {
     if (!worker) return null;
     return {
       ...worker,
-      expectedWageHourlyMinor: worker.expectedWageHourlyMinor ? Number(worker.expectedWageHourlyMinor) : null,
-      expectedWageDailyMinor: worker.expectedWageDailyMinor ? Number(worker.expectedWageDailyMinor) : null,
-      expectedWageMonthlyMinor: worker.expectedWageMonthlyMinor ? Number(worker.expectedWageMonthlyMinor) : null,
+      user: worker.user ? {
+        ...worker.user,
+        identities: worker.user.identities?.map((identity: { identityType: string; normalizedValue: string }) => ({
+          ...identity,
+          normalizedValue: identity.identityType === 'CNIC' && /^\d{13}$/.test(identity.normalizedValue)
+            ? `${identity.normalizedValue.slice(0, 5)}-*******-${identity.normalizedValue.slice(-1)}`
+            : identity.normalizedValue,
+        })),
+      } : worker.user,
+      expectedWageHourlyMinor: worker.expectedWageHourlyMinor != null ? Number(worker.expectedWageHourlyMinor) : null,
+      expectedWageDailyMinor: worker.expectedWageDailyMinor != null ? Number(worker.expectedWageDailyMinor) : null,
+      expectedWageMonthlyMinor: worker.expectedWageMonthlyMinor != null ? Number(worker.expectedWageMonthlyMinor) : null,
+      expectedWageProjectMinor: worker.expectedWageProjectMinor != null ? Number(worker.expectedWageProjectMinor) : null,
     };
   }
 
@@ -122,6 +133,7 @@ export class WorkerProfileService {
             latitude: address.approximateLatitude ? Number(address.approximateLatitude) : null,
             longitude: address.approximateLongitude ? Number(address.approximateLongitude) : null,
             isExactPrivate: address.isExactPrivate,
+            locationConsent: address.locationConsent,
           }
         : null,
       completion,
@@ -152,13 +164,16 @@ export class WorkerProfileService {
         ...(dto.primaryCategoryId !== undefined ? { primaryCategoryId: dto.primaryCategoryId } : {}),
         ...(dto.experienceMonths !== undefined ? { experienceMonths: dto.experienceMonths } : {}),
         ...(dto.expectedWageHourlyMinor !== undefined
-          ? { expectedWageHourlyMinor: dto.expectedWageHourlyMinor ? BigInt(dto.expectedWageHourlyMinor) : null }
+          ? { expectedWageHourlyMinor: dto.expectedWageHourlyMinor !== null ? BigInt(dto.expectedWageHourlyMinor) : null }
           : {}),
         ...(dto.expectedWageDailyMinor !== undefined
-          ? { expectedWageDailyMinor: dto.expectedWageDailyMinor ? BigInt(dto.expectedWageDailyMinor) : null }
+          ? { expectedWageDailyMinor: dto.expectedWageDailyMinor !== null ? BigInt(dto.expectedWageDailyMinor) : null }
           : {}),
         ...(dto.expectedWageMonthlyMinor !== undefined
-          ? { expectedWageMonthlyMinor: dto.expectedWageMonthlyMinor ? BigInt(dto.expectedWageMonthlyMinor) : null }
+          ? { expectedWageMonthlyMinor: dto.expectedWageMonthlyMinor !== null ? BigInt(dto.expectedWageMonthlyMinor) : null }
+          : {}),
+        ...(dto.expectedWageProjectMinor !== undefined
+          ? { expectedWageProjectMinor: dto.expectedWageProjectMinor !== null ? BigInt(dto.expectedWageProjectMinor) : null }
           : {}),
         ...(dto.preferredEngagementType !== undefined ? { preferredEngagementType: dto.preferredEngagementType } : {}),
         ...(dto.availabilityStatus !== undefined ? { availabilityStatus: dto.availabilityStatus } : {}),
@@ -168,6 +183,28 @@ export class WorkerProfileService {
       },
     });
 
+    return this.getWorkerProfileByUserId(userId);
+  }
+
+  async updatePreferences(userId: string, dto: UpdateWorkerPreferencesDto) {
+    const worker = await this.prisma.workerProfile.findUnique({ where: { userId } });
+    if (!worker) throw new NotFoundException('Worker profile not found');
+    const preferences = (worker.preferences as Record<string, unknown> | null) ?? {};
+    await this.prisma.workerProfile.update({
+      where: { id: worker.id },
+      data: {
+        preferences: {
+          ...preferences,
+          ...dto,
+          ...(dto.expectedWageMonthlyMinor !== undefined
+            ? { expectedWageMonthlyMinor: dto.expectedWageMonthlyMinor }
+            : {}),
+        },
+        ...(dto.expectedWageMonthlyMinor !== undefined
+          ? { expectedWageMonthlyMinor: BigInt(dto.expectedWageMonthlyMinor) }
+          : {}),
+      },
+    });
     return this.getWorkerProfileByUserId(userId);
   }
 
@@ -469,8 +506,9 @@ export class WorkerProfileService {
           province: dto.province,
           postalCode: dto.postalCode !== undefined ? dto.postalCode : address.postalCode,
           countryCode: dto.countryCode || address.countryCode,
-          approximateLatitude: dto.latitude,
-          approximateLongitude: dto.longitude,
+          approximateLatitude: dto.shareLocation ? dto.latitude : null,
+          approximateLongitude: dto.shareLocation ? dto.longitude : null,
+          locationConsent: dto.shareLocation === true,
           isExactPrivate: dto.isExactPrivate !== undefined ? dto.isExactPrivate : address.isExactPrivate,
         },
       });
@@ -486,15 +524,20 @@ export class WorkerProfileService {
           province: dto.province,
           postalCode: dto.postalCode || null,
           countryCode: dto.countryCode || 'PK',
-          approximateLatitude: dto.latitude,
-          approximateLongitude: dto.longitude,
+          approximateLatitude: dto.shareLocation ? dto.latitude : null,
+          approximateLongitude: dto.shareLocation ? dto.longitude : null,
+          locationConsent: dto.shareLocation === true,
           isExactPrivate: dto.isExactPrivate ?? true,
         },
       });
     }
 
     // Update PostGIS geography(Point, 4326)
-    await this.spatialService.updateAddressLocation(address.id, dto.longitude, dto.latitude);
+    if (dto.shareLocation) {
+      await this.spatialService.updateAddressLocation(address.id, dto.longitude!, dto.latitude!);
+    } else {
+      await this.spatialService.clearAddressLocation(address.id);
+    }
 
     return this.getWorkerProfileByUserId(userId);
   }
@@ -507,6 +550,7 @@ export class WorkerProfileService {
     const worker = await this.prisma.workerProfile.findUnique({
       where: { id: workerProfileId },
       include: {
+        user: { select: { privacySettings: true } },
         primaryCategory: {
           select: { id: true, code: true, nameEn: true, nameUr: true, categoryType: true },
         },
@@ -559,6 +603,7 @@ export class WorkerProfileService {
       throw new ForbiddenException('This worker profile is set to private');
     }
 
+    const privacy = (worker.user?.privacySettings as Record<string, boolean> | null) ?? {};
     const address = await this.prisma.address.findFirst({
       where: { ownerUserId: worker.userId, deletedAt: null },
       select: {
@@ -574,10 +619,12 @@ export class WorkerProfileService {
       displayName: worker.displayName,
       headline: worker.headline,
       profilePictureUrl: worker.profilePictureUrl,
-      bio: worker.bio,
-      experienceMonths: worker.experienceMonths,
-      expectedWageHourlyMinor: worker.expectedWageHourlyMinor ? Number(worker.expectedWageHourlyMinor) : null,
-      expectedWageDailyMinor: worker.expectedWageDailyMinor ? Number(worker.expectedWageDailyMinor) : null,
+      bio: privacy.showBio === false ? null : worker.bio,
+      experienceMonths: privacy.showExperience === false ? null : worker.experienceMonths,
+      expectedWageHourlyMinor: privacy.showRates === false || worker.expectedWageHourlyMinor == null ? null : Number(worker.expectedWageHourlyMinor),
+      expectedWageDailyMinor: privacy.showRates === false || worker.expectedWageDailyMinor == null ? null : Number(worker.expectedWageDailyMinor),
+      expectedWageMonthlyMinor: privacy.showRates === false || worker.expectedWageMonthlyMinor == null ? null : Number(worker.expectedWageMonthlyMinor),
+      expectedWageProjectMinor: privacy.showRates === false || worker.expectedWageProjectMinor == null ? null : Number(worker.expectedWageProjectMinor),
       preferredEngagementType: worker.preferredEngagementType,
       verificationLevel: worker.verificationLevel,
       isAvailable: worker.isAvailable,
@@ -586,8 +633,8 @@ export class WorkerProfileService {
       portfolioItems: worker.portfolioItems,
       primaryCategory: worker.primaryCategory,
       skills: worker.skills,
-      experiences: worker.experiences,
-      qualifications: worker.qualifications,
+      experiences: privacy.showExperience === false ? [] : worker.experiences,
+      qualifications: privacy.showExperience === false ? [] : worker.qualifications,
       availability: worker.availability,
       location: address,
       safetyNotice:

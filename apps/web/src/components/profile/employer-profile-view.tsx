@@ -16,14 +16,14 @@ import {
 } from "lucide-react";
 
 const PAKISTAN_CITIES = [
-  { name: "Islamabad", province: "Islamabad Capital Territory", lat: 33.6844, lng: 73.0479 },
-  { name: "Lahore", province: "Punjab", lat: 31.5204, lng: 74.3436 },
-  { name: "Karachi", province: "Sindh", lat: 24.8607, lng: 67.0011 },
-  { name: "Rawalpindi", province: "Punjab", lat: 33.5651, lng: 73.0169 },
-  { name: "Peshawar", province: "Khyber Pakhtunkhwa", lat: 34.0151, lng: 71.5249 },
-  { name: "Quetta", province: "Balochistan", lat: 30.1798, lng: 66.975 },
-  { name: "Multan", province: "Punjab", lat: 30.1575, lng: 71.5249 },
-  { name: "Faisalabad", province: "Punjab", lat: 31.4504, lng: 73.135 },
+  { name: "Islamabad", province: "Islamabad Capital Territory" },
+  { name: "Lahore", province: "Punjab" },
+  { name: "Karachi", province: "Sindh" },
+  { name: "Rawalpindi", province: "Punjab" },
+  { name: "Peshawar", province: "Khyber Pakhtunkhwa" },
+  { name: "Quetta", province: "Balochistan" },
+  { name: "Multan", province: "Punjab" },
+  { name: "Faisalabad", province: "Punjab" },
 ];
 
 export function EmployerProfileView() {
@@ -49,6 +49,10 @@ export function EmployerProfileView() {
     minExperienceMonths: 12,
     preferredLanguages: ["ur-PK"],
     budgetMaxMinor: 0,
+    budgetMinMinor: 0,
+    preferredWorkSchedule: [] as string[],
+    preferredCities: [] as string[],
+    liveInPreference: "EITHER",
   });
 
   const [addressForm, setAddressForm] = useState({
@@ -56,8 +60,9 @@ export function EmployerProfileView() {
     locality: "",
     city: "Islamabad",
     province: "Islamabad Capital Territory",
-    latitude: 33.6844,
-    longitude: 73.0479,
+    latitude: "",
+    longitude: "",
+    shareLocation: false,
   });
 
   const loadProfile = async () => {
@@ -87,18 +92,24 @@ export function EmployerProfileView() {
         minExperienceMonths: prefs.minExperienceMonths || 12,
         preferredLanguages: prefs.preferredLanguages || ["ur-PK"],
         budgetMaxMinor: prefs.budgetMaxMinor || 0,
+        budgetMinMinor: prefs.budgetMinMinor || 0,
+        preferredWorkSchedule: prefs.preferredWorkSchedule || [],
+        preferredCities: prefs.preferredCities || [],
+        liveInPreference: prefs.liveInPreference || "EITHER",
       });
 
-      if (empRes.address) {
-        setAddressForm({
+      setAddressForm(empRes.address ? {
           streetAddress: empRes.address.streetAddress || "",
           locality: empRes.address.locality || "",
           city: empRes.address.city || "Islamabad",
           province: empRes.address.province || "Islamabad Capital Territory",
-          latitude: empRes.address.latitude || 33.6844,
-          longitude: empRes.address.longitude || 73.0479,
+          latitude: empRes.address.locationConsent ? String(empRes.address.latitude ?? "") : "",
+          longitude: empRes.address.locationConsent ? String(empRes.address.longitude ?? "") : "",
+          shareLocation: empRes.address.locationConsent === true,
+        } : {
+          streetAddress: "", locality: "", city: "Islamabad",
+          province: "Islamabad Capital Territory", latitude: "", longitude: "", shareLocation: false,
         });
-      }
     } catch (err: any) {
       setStatusMessage({ type: "error", text: err.message || "Failed to load employer profile." });
     } finally {
@@ -134,8 +145,10 @@ export function EmployerProfileView() {
         ...preferencesForm,
         minExperienceMonths: Number(preferencesForm.minExperienceMonths),
         budgetMaxMinor: Number(preferencesForm.budgetMaxMinor) || null,
+        budgetMinMinor: Number(preferencesForm.budgetMinMinor) || null,
       });
       setData(res);
+      setPreferencesForm(res.profile.hiringPreferences || preferencesForm);
       setStatusMessage({ type: "success", text: "Hiring preferences updated successfully!" });
     } catch (err: any) {
       setStatusMessage({ type: "error", text: err.message });
@@ -151,10 +164,23 @@ export function EmployerProfileView() {
       setStatusMessage(null);
       const res = await ApiClient.updateEmployerAddress({
         ...addressForm,
-        latitude: Number(addressForm.latitude),
-        longitude: Number(addressForm.longitude),
+        shareLocation: addressForm.shareLocation,
+        ...(addressForm.shareLocation ? {
+          latitude: Number(addressForm.latitude),
+          longitude: Number(addressForm.longitude),
+        } : {}),
       });
       setData(res);
+      setAddressForm(current => ({
+        ...current,
+        streetAddress: res.address?.streetAddress || "",
+        locality: res.address?.locality || "",
+        city: res.address?.city || current.city,
+        province: res.address?.province || current.province,
+        latitude: res.address?.locationConsent ? String(res.address.latitude ?? "") : "",
+        longitude: res.address?.locationConsent ? String(res.address.longitude ?? "") : "",
+        shareLocation: res.address?.locationConsent === true,
+      }));
       setStatusMessage({ type: "success", text: "Employer location and PostGIS coordinates saved!" });
     } catch (err: any) {
       setStatusMessage({ type: "error", text: err.message });
@@ -168,8 +194,6 @@ export function EmployerProfileView() {
       ...prev,
       city: city.name,
       province: city.province,
-      latitude: city.lat,
-      longitude: city.lng,
     }));
   };
 
@@ -454,6 +478,12 @@ export function EmployerProfileView() {
               </div>
 
               <div>
+                <label className="text-xs font-semibold text-slate-700">Minimum Wage Budget (PKR, optional)</label>
+                <input type="number" min={0} value={preferencesForm.budgetMinMinor}
+                  onChange={e => setPreferencesForm({ ...preferencesForm, budgetMinMinor: Number(e.target.value) })}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-700" />
+              </div>
+              <div>
                 <label className="text-xs font-semibold text-slate-700">Maximum Wage Budget (PKR, optional)</label>
                 <input
                   type="number"
@@ -461,6 +491,22 @@ export function EmployerProfileView() {
                   onChange={e => setPreferencesForm({ ...preferencesForm, budgetMaxMinor: Number(e.target.value) })}
                   className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm outline-none focus:border-emerald-700"
                 />
+              </div>
+              <label className="text-xs font-semibold text-slate-700">Preferred cities (comma-separated)
+                <input value={preferencesForm.preferredCities.join(", ")} onChange={e => setPreferencesForm({ ...preferencesForm, preferredCities: e.target.value.split(",").map(value => value.trim()).filter(Boolean) })}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm" />
+              </label>
+              <label className="text-xs font-semibold text-slate-700">Live-in preference
+                <select value={preferencesForm.liveInPreference} onChange={e => setPreferencesForm({ ...preferencesForm, liveInPreference: e.target.value })}
+                  className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm">
+                  <option value="EITHER">Either</option><option value="LIVE_IN">Live-in</option><option value="LIVE_OUT">Live-out</option>
+                </select>
+              </label>
+              <div className="sm:col-span-2">
+                <p className="text-xs font-semibold text-slate-700">Preferred work days</p>
+                <div className="mt-2 flex flex-wrap gap-3">{["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"].map(day =>
+                  <label key={day} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={preferencesForm.preferredWorkSchedule.includes(day)}
+                    onChange={e => setPreferencesForm({ ...preferencesForm, preferredWorkSchedule: e.target.checked ? [...preferencesForm.preferredWorkSchedule, day] : preferencesForm.preferredWorkSchedule.filter(value => value !== day) })} />{day}</label>)}</div>
               </div>
             </div>
           </div>
@@ -481,9 +527,7 @@ export function EmployerProfileView() {
       {activeTab === "location" && (
         <form onSubmit={handleSaveAddress} className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
           <h3 className="text-lg font-semibold text-slate-900">Location Settings (PostGIS Geography)</h3>
-          <p className="text-xs text-slate-500">
-            Set your primary office or job site location. PostGIS geometry enables proximity filtering for local trade workers.
-          </p>
+          <p className="text-xs text-slate-500">City and area are saved without coordinates. Sharing coordinates for proximity matching is optional.</p>
 
           <div className="mt-4">
             <span className="text-xs font-semibold text-slate-700">Quick Pakistan City Presets:</span>
@@ -526,27 +570,28 @@ export function EmployerProfileView() {
             </div>
 
             <div>
-              <label className="text-xs font-semibold text-slate-700">Latitude</label>
+              <label className="flex items-center gap-2 text-sm text-slate-700 sm:col-span-2"><input type="checkbox" checked={addressForm.shareLocation}
+                onChange={e => setAddressForm({ ...addressForm, shareLocation: e.target.checked })} /> Share coordinates for proximity matching</label>
+              {addressForm.shareLocation && <>
+              <label className="text-xs font-semibold text-slate-700">Latitude
               <input
                 type="number"
                 step="0.0001"
                 required
                 value={addressForm.latitude}
-                onChange={e => setAddressForm({ ...addressForm, latitude: Number(e.target.value) })}
+                onChange={e => setAddressForm({ ...addressForm, latitude: e.target.value })}
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-700"
-              />
-            </div>
-
-            <div>
-              <label className="text-xs font-semibold text-slate-700">Longitude</label>
+              /></label>
+              <label className="text-xs font-semibold text-slate-700">Longitude
               <input
                 type="number"
                 step="0.0001"
                 required
                 value={addressForm.longitude}
-                onChange={e => setAddressForm({ ...addressForm, longitude: Number(e.target.value) })}
+                onChange={e => setAddressForm({ ...addressForm, longitude: e.target.value })}
                 className="mt-1 w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-emerald-700"
-              />
+              /></label>
+              </>}
             </div>
           </div>
 

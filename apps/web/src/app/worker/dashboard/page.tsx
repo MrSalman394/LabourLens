@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ProfileDropdown } from "@/components/profile-dropdown";
+import { NotificationBell } from "@/components/notifications/notification-bell";
+import { MessagesNavLink } from "@/components/messaging/messages-nav-link";
 import { WorkerProfileView } from "@/components/profile/worker-profile-view";
 import { ApiClient } from "@/lib/api";
 import {
@@ -76,18 +79,14 @@ export default function WorkerDashboardPage() {
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <Link href="/jobs" className="hidden text-xs font-semibold text-emerald-800 hover:underline sm:inline">Browse jobs</Link>
+              <Link href="/worker/applications" className="hidden text-xs font-semibold text-slate-600 hover:text-slate-900 md:inline">Applications</Link>
+              <Link href="/worker/saved-jobs" className="hidden text-xs font-semibold text-slate-600 hover:text-slate-900 lg:inline">Saved</Link>
+              <MessagesNavLink href="/worker/messages" />
+              <NotificationBell notificationsHref="/worker/notifications" />
               <ThemeToggle />
-              <div className="hidden text-right text-xs sm:block">
-                <p className="font-semibold text-slate-900">{user?.displayName || user?.email || "Skilled Worker"}</p>
-                <p className="text-slate-500 font-medium">{user?.email || "Verified Member"}</p>
-              </div>
-              <button
-                onClick={handleLogout}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-rose-600 transition shadow-sm"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Sign out
-              </button>
+              <ProfileDropdown initialUser={user} />
             </div>
           </div>
         </header>

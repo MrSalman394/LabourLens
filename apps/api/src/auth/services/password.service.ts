@@ -1,10 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import * as argon2 from 'argon2';
 import * as bcrypt from 'bcryptjs';
 
 @Injectable()
 export class PasswordService {
-  private readonly logger = new Logger(PasswordService.name);
 
   /**
    * Hashes a plaintext password using Argon2id with OWASP-recommended parameters.
@@ -40,8 +39,7 @@ export class PasswordService {
       }
 
       return false;
-    } catch (err: any) {
-      this.logger.error(`Error comparing password hash: ${err.message}`);
+    } catch {
       return false;
     }
   }

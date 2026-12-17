@@ -34,7 +34,7 @@ export class TokenService {
    */
   generateAccessToken(payload: JwtPayload): string {
     return this.jwtService.sign(payload, {
-      secret: process.env.JWT_SECRET || 'labourlens_default_jwt_secret_min_32_chars',
+      secret: process.env.JWT_SECRET,
       expiresIn: (process.env.JWT_EXPIRES_IN || '15m') as any,
     });
   }
@@ -43,7 +43,7 @@ export class TokenService {
    * Creates a new session record in auth_sessions and issues access and refresh tokens.
    */
   async createSession(
-    user: { id: string; status: UserStatus },
+    user: { id: string; status: UserStatus; passwordChangedAt?: Date | null },
     email: string,
     roles: UserRole[],
     userAgent?: string,
@@ -55,7 +55,7 @@ export class TokenService {
 
     const ipHash = ipAddress ? crypto.createHash('sha256').update(ipAddress).digest('hex').substring(0, 64) : null;
 
-    await this.prisma.authSession.create({
+    const createdSession = await this.prisma.authSession.create({
       data: {
         userId: user.id,
         tokenHash,
@@ -67,9 +67,11 @@ export class TokenService {
 
     const jwtPayload: JwtPayload = {
       sub: user.id,
+      sid: createdSession.id,
       email,
       roles,
       status: user.status,
+      passwordChangedAt: user.passwordChangedAt?.getTime() ?? 0,
     };
 
     const accessToken = this.generateAccessToken(jwtPayload);
@@ -129,10 +131,13 @@ export class TokenService {
     }
 
     // Invalidate old session (Single-Use Token Rotation)
-    await this.prisma.authSession.update({
-      where: { id: session.id },
+    const rotation = await this.prisma.authSession.updateMany({
+      where: { id: session.id, revokedAt: null, expiresAt: { gt: new Date() } },
       data: { revokedAt: new Date() },
     });
+    if (rotation.count !== 1) {
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
 
     const emailIdentity = user.identities.find(i => i.identityType === IdentityType.EMAIL);
     const roles = user.roleAssignments.map(a => a.role.code as UserRole);
@@ -161,8 +166,8 @@ export class TokenService {
       return false;
     }
 
-    await this.prisma.authSession.update({
-      where: { id: session.id },
+    await this.prisma.authSession.updateMany({
+      where: { id: session.id, revokedAt: null },
       data: { revokedAt: new Date() },
     });
 

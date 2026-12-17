@@ -5,6 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { BrandMark } from "@/components/brand-mark";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ProfileDropdown } from "@/components/profile-dropdown";
+import { NotificationBell } from "@/components/notifications/notification-bell";
+import { MessagesNavLink } from "@/components/messaging/messages-nav-link";
 import { EmployerProfileView } from "@/components/profile/employer-profile-view";
 import { ApiClient } from "@/lib/api";
 import {
@@ -74,18 +77,13 @@ export default function EmployerDashboardPage() {
               </span>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5 sm:gap-3">
+              <Link href="/employer/jobs" className="hidden text-xs font-semibold text-emerald-800 hover:underline sm:inline">Manage jobs</Link>
+              <Link href="/employer/jobs/new" className="hidden text-xs font-semibold text-slate-600 hover:text-slate-900 md:inline">Create job</Link>
+              <MessagesNavLink href="/employer/messages" />
+              <NotificationBell notificationsHref="/employer/notifications" />
               <ThemeToggle />
-              <div className="hidden text-right text-xs sm:block">
-                <p className="font-semibold text-slate-900">{user?.displayName || user?.email || "Employer"}</p>
-                <p className="text-slate-500 font-medium">{user?.email || "Verified Organization"}</p>
-              </div>
-              <button
-                onClick={handleLogout}
-                className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:text-rose-600 transition shadow-sm"
-              >
-                <LogOut className="h-3.5 w-3.5" /> Sign out
-              </button>
+              <ProfileDropdown initialUser={user} />
             </div>
           </div>
         </header>

@@ -19,6 +19,7 @@ export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+  const [developmentResetUrl, setDevelopmentResetUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -26,7 +27,8 @@ export default function ForgotPasswordPage() {
     try {
       setLoading(true);
       setError(null);
-      await ApiClient.forgotPassword(email);
+      const response = await ApiClient.forgotPassword(email);
+      setDevelopmentResetUrl(response.developmentResetUrl || null);
       setSubmitted(true);
     } catch (err: any) {
       setError(err.message || "Failed to process password recovery request");
@@ -69,10 +71,16 @@ export default function ForgotPasswordPage() {
                   <span>Request Processed</span>
                 </div>
                 <p className="mt-2 text-xs text-emerald-800 leading-relaxed">
-                  If an account associated with <strong>{email}</strong> exists in LabourLens, a single-use
-                  recovery token has been generated. The reset link remains valid for 15 minutes.
+                  If an account is eligible, password reset instructions are ready. Any configured email delivery
+                  is handled privately by the server.
                 </p>
               </div>
+
+              {developmentResetUrl && process.env.NODE_ENV === "development" && (
+                <a href={developmentResetUrl} className="block rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900 underline">
+                  Open local development reset link (expires in 15 minutes)
+                </a>
+              )}
 
               <p className="text-xs text-slate-500 leading-relaxed">
                 Check your spam or junk folder if you do not receive the email within a couple of minutes.

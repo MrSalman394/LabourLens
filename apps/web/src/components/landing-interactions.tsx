@@ -45,7 +45,7 @@ export function LandingSearch() {
 
   return <div className="search-shell">
     <div className="flex flex-col gap-4 border-b border-slate-100 pb-5 md:flex-row md:items-center md:justify-between">
-      <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-primary"><Search className="h-5 w-5" /></span><div><h2 className="font-semibold text-navy">Find the right fit</h2><p className="mt-0.5 text-xs text-muted">Choose a side of the marketplace to get started.</p></div></div>
+      <div className="flex items-center gap-3"><span className="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-primary"><Search className="h-5 w-5" /></span><div><h2 className="font-semibold text-navy">Find the right fit</h2><p className="mt-0.5 text-xs text-muted-foreground">Choose a side of the marketplace to get started.</p></div></div>
       <div className="search-mode-switch" role="group" aria-label="Choose search mode">
         <button type="button" aria-pressed={mode === "workers"} onClick={() => { setMode("workers"); setSubmitted(false); }} className={mode === "workers" ? "search-mode-active" : ""}><Building2 className="h-4 w-4" />Find workers</button>
         <button type="button" aria-pressed={mode === "jobs"} onClick={() => { setMode("jobs"); setSubmitted(false); }} className={mode === "jobs" ? "search-mode-active" : ""}><UserRound className="h-4 w-4" />Find jobs</button>
@@ -87,7 +87,7 @@ const faqs = [
 ];
 
 export function LandingFaq() {
-  return <div className="divide-y divide-slate-200 rounded-3xl border border-slate-200 bg-white px-5 sm:px-8">{faqs.map(([question, answer]) => <details key={question} className="faq-row group py-5"><summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left text-sm font-semibold text-navy marker:hidden">{question}<ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" /></summary><p className="max-w-3xl pt-3 pr-8 text-sm leading-6 text-muted">{answer}</p></details>)}</div>;
+  return <div className="divide-y divide-slate-200 rounded-3xl border border-slate-200 bg-white px-5 sm:px-8">{faqs.map(([question, answer]) => <details key={question} className="faq-row group py-5"><summary className="flex cursor-pointer list-none items-center justify-between gap-4 text-left text-sm font-semibold text-navy marker:hidden">{question}<ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" /></summary><p className="max-w-3xl pt-3 pr-8 text-sm leading-6 text-muted-foreground">{answer}</p></details>)}</div>;
 }
 
 export function BackToTop() {

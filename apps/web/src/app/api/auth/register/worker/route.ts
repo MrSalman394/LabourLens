@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_BASE_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
 
 export async function POST(request: Request) {
   try {
@@ -27,6 +27,7 @@ export async function POST(request: Request) {
     const response = NextResponse.json({
       success: true,
       user,
+      ...(data.developmentVerificationUrl ? { developmentVerificationUrl: data.developmentVerificationUrl } : {}),
     });
 
     response.cookies.set('labourlens_access_token', accessToken, {
@@ -37,13 +38,6 @@ export async function POST(request: Request) {
       maxAge: 15 * 60,
     });
 
-    response.cookies.set('accessToken', accessToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 15 * 60,
-    });
 
     response.cookies.set('labourlens_refresh_token', refreshToken, {
       httpOnly: true,
@@ -53,13 +47,6 @@ export async function POST(request: Request) {
       maxAge: 7 * 24 * 60 * 60,
     });
 
-    response.cookies.set('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: isProd,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 7 * 24 * 60 * 60,
-    });
 
     response.cookies.set('labourlens_user_role', JSON.stringify(user.roles || []), {
       httpOnly: true,
@@ -68,6 +55,7 @@ export async function POST(request: Request) {
       path: '/',
       maxAge: 7 * 24 * 60 * 60,
     });
+    response.headers.set('Cache-Control', 'no-store');
 
     return response;
   } catch (error: any) {
