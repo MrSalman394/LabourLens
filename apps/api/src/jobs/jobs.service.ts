@@ -25,6 +25,29 @@ export class JobsService {
     private readonly notifications: NotificationsService,
   ) {}
 
+  private async lockJob(tx: Prisma.TransactionClient, jobId: string) {
+    const rows = await tx.$queryRaw<Array<{ status: string }>>`
+      SELECT status::text AS status
+      FROM job_postings
+      WHERE id = ${jobId}::uuid AND deleted_at IS NULL
+      FOR UPDATE
+    `;
+    return rows[0] ? rows[0].status as JobStatus : null;
+  }
+
+  private async serializableTransaction<T>(work: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        return await this.prisma.$transaction(work, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+      } catch (error) {
+        const retryable = error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034';
+        if (!retryable) throw error;
+        if (attempt === 3) throw new ConflictException('Concurrent hiring activity detected; reload and try again');
+      }
+    }
+    throw new ConflictException('Concurrent hiring activity detected; reload and try again');
+  }
+
   private async employerProfile(userId: string) {
     const profile = await this.prisma.employerProfile.findUnique({ where: { userId } });
     if (!profile || profile.deletedAt) throw new ForbiddenException('An active employer profile is required');
@@ -89,7 +112,14 @@ export class JobsService {
         expectedWageProjectMinor: true,
         skills: { include: { skill: { select: { id: true, nameEn: true, nameUr: true } } } },
         experiences: { orderBy: { startedOn: 'desc' as const }, take: 10 },
-        qualifications: { orderBy: { issuedOn: 'desc' as const }, take: 10 },
+        qualifications: {
+          orderBy: { issuedOn: 'desc' as const },
+          take: 10,
+          select: {
+            id: true, title: true, issuer: true, qualificationType: true,
+            issuedOn: true, expiresOn: true, createdAt: true,
+          },
+        },
       },
     },
     events: { orderBy: { createdAt: 'asc' as const } },
@@ -232,6 +262,17 @@ export class JobsService {
     })) : false };
   }
 
+  async employerJobDetail(userId: string, id: string) {
+    const job = await this.ownedJob(userId, id);
+    const editableStatuses: JobStatus[] = [JobStatus.DRAFT, JobStatus.PUBLISHED, JobStatus.PAUSED];
+    if (!editableStatuses.includes(job.status)) {
+      throw new NotFoundException('Editable job posting not found');
+    }
+    const detailed = await this.prisma.jobPosting.findUnique({ where: { id }, include: this.detailInclude });
+    if (!detailed) throw new NotFoundException('Editable job posting not found');
+    return this.serialize(detailed);
+  }
+
   async mine(userId: string) {
     const employer = await this.employerProfile(userId);
     const jobs = await this.prisma.jobPosting.findMany({
@@ -243,16 +284,37 @@ export class JobsService {
   }
 
   async transition(userId: string, id: string, status: JobStatus) {
-    const job = await this.ownedJob(userId, id);
-    if (!allowedTransitions[job.status].includes(status)) {
-      throw new BadRequestException(`Cannot transition job from ${job.status} to ${status}`);
-    }
-    const updated = await this.prisma.jobPosting.update({
-      where: { id },
-      data: { status },
-      include: this.detailInclude,
+    const employer = await this.employerProfile(userId);
+    const outcome = await this.prisma.$transaction(async tx => {
+      const locked = await tx.$queryRaw<Array<{ status: string }>>`
+        SELECT status::text AS status
+        FROM job_postings
+        WHERE id = ${id}::uuid AND employer_profile_id = ${employer.id}::uuid AND deleted_at IS NULL
+        FOR UPDATE
+      `;
+      const job = locked[0];
+      if (!job) throw new NotFoundException('Job posting not found');
+      const currentStatus = job.status as JobStatus;
+      if (!allowedTransitions[currentStatus].includes(status)) {
+        throw new BadRequestException(`Cannot transition job from ${currentStatus} to ${status}`);
+      }
+      const statusesAllowingHireResponses: JobStatus[] = [JobStatus.PUBLISHED, JobStatus.IN_SELECTION];
+      if (!statusesAllowingHireResponses.includes(status)) {
+        const pendingProposals = await tx.hire.count({
+          where: {
+            jobApplication: { jobPostingId: id },
+            status: HireStatus.PENDING_WORKER_CONFIRMATION,
+          },
+        });
+        if (pendingProposals > 0) {
+          throw new ConflictException('Resolve pending hiring proposals before changing this job status');
+        }
+      }
+      const updated = await tx.jobPosting.update({ where: { id }, data: { status }, include: this.detailInclude });
+      return { previousStatus: currentStatus, job: updated };
     });
-    if (job.status !== JobStatus.DRAFT) {
+    const updated = outcome.job;
+    if (outcome.previousStatus !== JobStatus.DRAFT) {
       await this.notifyJobFollowers(
         id,
         userId,
@@ -307,13 +369,21 @@ export class JobsService {
   async apply(userId: string, jobId: string, dto: SubmitApplicationDto) {
     const worker = await this.prisma.workerProfile.findUnique({ where: { userId } });
     if (!worker || worker.deletedAt) throw new ForbiddenException('An active worker profile is required');
-    const job = await this.prisma.jobPosting.findFirst({
-      where: { id: jobId, status: JobStatus.PUBLISHED, deletedAt: null },
-      include: { employerProfile: { select: { userId: true, displayName: true } } },
-    });
-    if (!job) throw new NotFoundException('Published job posting not found');
     try {
-      const result = await this.prisma.$transaction(async tx => {
+      const outcome = await this.prisma.$transaction(async tx => {
+        const locked = await tx.$queryRaw<Array<{ status: string }>>`
+          SELECT status::text AS status
+          FROM job_postings
+          WHERE id = ${jobId}::uuid AND deleted_at IS NULL
+          FOR UPDATE
+        `;
+        if (!locked[0] || locked[0].status !== JobStatus.PUBLISHED) {
+          throw new ConflictException('This job is no longer accepting applications');
+        }
+        const job = await tx.jobPosting.findUniqueOrThrow({
+          where: { id: jobId },
+          include: { employerProfile: { select: { userId: true } } },
+        });
         const application = await tx.jobApplication.create({
           data: {
             jobPostingId: jobId, workerProfileId: worker.id,
@@ -331,22 +401,22 @@ export class JobsService {
             targetEntityType: 'JobApplication', targetEntityId: application.id,
             sanitizedChangesJson: { jobPostingId: jobId } },
         });
-        return this.serializeApplication(application);
+        return { application: this.serializeApplication(application), employerUserId: job.employerProfile.userId, jobTitle: job.title };
       });
 
       await this.notifications.createNotification({
-        recipientUserId: job.employerProfile.userId,
+        recipientUserId: outcome.employerUserId,
         type: NotificationType.APPLICATION_RECEIVED,
-        title: `New application for ${job.title}`,
-        body: `${worker.displayName || 'A worker'} applied for "${job.title}".`,
+        title: `New application for ${outcome.jobTitle}`,
+        body: `${worker.displayName || 'A worker'} applied for "${outcome.jobTitle}".`,
         payload: {
           jobPostingId: jobId,
-          jobApplicationId: result.id,
+          jobApplicationId: outcome.application.id,
           actionUrl: '/employer/jobs',
         },
       });
 
-      return result;
+      return outcome.application;
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('You have already applied to this job');
@@ -394,14 +464,6 @@ export class JobsService {
   async reviewApplication(userId: string, id: string, dto: ReviewApplicationDto) {
     const application = await this.applicationForUpdate(id);
     await this.ownedJob(userId, application.jobPostingId);
-    const transitions: Record<ApplicationStatus, ApplicationStatus[]> = {
-      APPLIED: [ApplicationStatus.VIEWED, ApplicationStatus.SHORTLISTED, ApplicationStatus.INTERVIEW_SCHEDULED, ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED],
-      VIEWED: [ApplicationStatus.SHORTLISTED, ApplicationStatus.INTERVIEW_SCHEDULED, ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED],
-      SHORTLISTED: [ApplicationStatus.INTERVIEW_SCHEDULED, ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED],
-      INTERVIEW_SCHEDULED: [ApplicationStatus.SHORTLISTED, ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED],
-      ACCEPTED: [ApplicationStatus.REJECTED], HIRED: [], REJECTED: [], WITHDRAWN: [],
-    };
-    if (!transitions[application.status].includes(dto.status)) throw new BadRequestException(`Cannot transition application from ${application.status} to ${dto.status}`);
     if (dto.status === ApplicationStatus.INTERVIEW_SCHEDULED && !dto.meetingAt) throw new BadRequestException('A meeting date and time is required');
     const note = [dto.note?.trim(), dto.meetingAt ? `Meeting requested: ${new Date(dto.meetingAt).toISOString()}` : undefined].filter(Boolean).join('\n');
     return this.changeApplicationStatus(id, userId, dto.status, note || undefined);
@@ -410,19 +472,28 @@ export class JobsService {
   async proposeHiring(userId: string, id: string, dto: ProposeHiringDto) {
     const application = await this.applicationForUpdate(id);
     await this.ownedJob(userId, application.jobPostingId);
-    const eligibleForProposal: ApplicationStatus[] = [ApplicationStatus.VIEWED, ApplicationStatus.SHORTLISTED, ApplicationStatus.INTERVIEW_SCHEDULED];
-    if (!eligibleForProposal.includes(application.status)) {
-      throw new BadRequestException('Review this applicant before sending a hiring proposal');
-    }
-    if (application.hire) throw new ConflictException('A hiring proposal already exists for this application');
-    const activeSlots = await this.prisma.hire.count({
-      where: { jobApplication: { jobPostingId: application.jobPostingId }, status: { in: [HireStatus.PENDING_WORKER_CONFIRMATION, HireStatus.ACTIVE] } },
-    });
-    if (activeSlots >= application.jobPosting.requiredWorkersCount) throw new ConflictException('All worker positions have pending or confirmed hires');
-    const created = await this.prisma.$transaction(async tx => {
+    const created = await this.serializableTransaction(async tx => {
+      const jobStatus = await this.lockJob(tx, application.jobPostingId);
+      if (jobStatus !== JobStatus.PUBLISHED && jobStatus !== JobStatus.IN_SELECTION) {
+        throw new ConflictException('This job is no longer accepting hiring proposals');
+      }
+      const current = await tx.jobApplication.findUnique({
+        where: { id },
+        include: { workerProfile: { select: { userId: true } }, jobPosting: { select: { title: true, requiredWorkersCount: true } }, hire: true },
+      });
+      if (!current) throw new NotFoundException('Application not found');
+      if (current.hire) throw new ConflictException('A hiring proposal already exists for this application');
+      const eligibleForProposal: ApplicationStatus[] = [ApplicationStatus.VIEWED, ApplicationStatus.SHORTLISTED, ApplicationStatus.INTERVIEW_SCHEDULED];
+      if (!eligibleForProposal.includes(current.status)) {
+        throw new BadRequestException('Review this applicant before sending a hiring proposal');
+      }
+      const activeSlots = await tx.hire.count({
+        where: { jobApplication: { jobPostingId: application.jobPostingId }, status: { in: [HireStatus.PENDING_WORKER_CONFIRMATION, HireStatus.ACTIVE] } },
+      });
+      if (activeSlots >= current.jobPosting.requiredWorkersCount) throw new ConflictException('All worker positions have pending or confirmed hires');
       const hire = await tx.hire.create({
         data: {
-          jobApplicationId: id, employerUserId: userId, workerUserId: application.workerProfile.userId,
+          jobApplicationId: id, employerUserId: userId, workerUserId: current.workerProfile.userId,
           agreedEngagementType: dto.agreedEngagementType, agreedPayMinor: BigInt(dto.agreedPayMinor),
           agreedPayPeriod: dto.agreedPayPeriod,
           startDate: new Date(dto.startDate || new Date().toISOString().slice(0, 10)),
@@ -430,67 +501,82 @@ export class JobsService {
           status: HireStatus.PENDING_WORKER_CONFIRMATION,
         },
       });
-      await tx.jobApplication.update({ where: { id }, data: { status: ApplicationStatus.ACCEPTED } });
+      const changed = await tx.jobApplication.updateMany({ where: { id, status: current.status }, data: { status: ApplicationStatus.ACCEPTED } });
+      if (changed.count !== 1) throw new ConflictException('Application status changed; reload and try again');
       await tx.applicationEvent.create({
-        data: { jobApplicationId: id, actorUserId: userId, fromStatus: application.status,
+        data: { jobApplicationId: id, actorUserId: userId, fromStatus: current.status,
           toStatus: ApplicationStatus.ACCEPTED, reasonNote: 'Employer proposed terms; awaiting worker confirmation' },
       });
       await tx.auditLog.create({
         data: { actorUserId: userId, actionVerb: 'HIRE_PROPOSED', targetEntityType: 'Hire', targetEntityId: hire.id,
           sanitizedChangesJson: { jobApplicationId: id, agreedEngagementType: dto.agreedEngagementType, agreedPayPeriod: dto.agreedPayPeriod } },
       });
-      return this.serializeHire(hire);
+      return { hire: this.serializeHire(hire), workerUserId: current.workerProfile.userId, title: current.jobPosting.title };
     });
 
     await this.notifications.createNotification({
-      recipientUserId: application.workerProfile.userId,
+      recipientUserId: created.workerUserId,
       type: NotificationType.HIRE_PROPOSED,
-      title: `Hiring proposal for ${application.jobPosting.title}`,
-      body: `You received a hiring proposal for "${application.jobPosting.title}". Review and confirm terms in My Applications.`,
+      title: `Hiring proposal for ${created.title}`,
+      body: `You received a hiring proposal for "${created.title}". Review and confirm terms in My Applications.`,
       payload: {
         jobPostingId: application.jobPostingId,
         jobApplicationId: id,
-        hireId: created.id,
+        hireId: created.hire.id,
         actionUrl: '/worker/applications',
       },
     });
 
-    return created;
+    return created.hire;
   }
 
   async workerRespondToHire(userId: string, id: string, dto: WorkerHireResponseDto) {
-    const outcome = await this.prisma.$transaction(async tx => {
+    const outcome = await this.serializableTransaction(async tx => {
       const hire = await tx.hire.findUnique({
         where: { id }, include: { jobApplication: { include: { workerProfile: true, jobPosting: true } } },
       });
       if (!hire || hire.workerUserId !== userId) throw new NotFoundException('Hiring proposal not found');
-      if (hire.status !== HireStatus.PENDING_WORKER_CONFIRMATION) throw new BadRequestException('This proposal is no longer pending');
+      await this.lockJob(tx, hire.jobApplication.jobPostingId);
+      const currentHire = await tx.hire.findUnique({
+        where: { id }, include: { jobApplication: { include: { workerProfile: true, jobPosting: true } } },
+      });
+      if (!currentHire || currentHire.workerUserId !== userId) throw new NotFoundException('Hiring proposal not found');
+      const lockedHire = currentHire;
+      if (lockedHire.status !== HireStatus.PENDING_WORKER_CONFIRMATION) throw new BadRequestException('This proposal is no longer pending');
       if (dto.status === 'REJECTED') {
+        const changed = await tx.jobApplication.updateMany({
+          where: { id: lockedHire.jobApplicationId, status: ApplicationStatus.ACCEPTED },
+          data: { status: ApplicationStatus.REJECTED },
+        });
+        if (changed.count !== 1) throw new ConflictException('Application status changed; reload and try again');
         const cancelled = await tx.hire.update({ where: { id }, data: { status: HireStatus.CANCELLED, cancelledAt: new Date() } });
-        await tx.jobApplication.update({ where: { id: hire.jobApplicationId }, data: { status: ApplicationStatus.REJECTED } });
         await tx.applicationEvent.create({
-          data: { jobApplicationId: hire.jobApplicationId, actorUserId: userId,
+          data: { jobApplicationId: lockedHire.jobApplicationId, actorUserId: userId,
             fromStatus: ApplicationStatus.ACCEPTED, toStatus: ApplicationStatus.REJECTED, reasonNote: 'Worker declined proposal' },
         });
         await tx.auditLog.create({ data: { actorUserId: userId, actionVerb: 'HIRE_PROPOSAL_DECLINED', targetEntityType: 'Hire', targetEntityId: id } });
         return {
           serialized: this.serializeHire(cancelled),
           accepted: false,
-          employerUserId: hire.employerUserId,
-          workerUserId: hire.workerUserId,
-          workerName: hire.jobApplication.workerProfile.displayName,
-          jobPostingId: hire.jobApplication.jobPostingId,
-          jobTitle: hire.jobApplication.jobPosting.title,
+          employerUserId: lockedHire.employerUserId,
+          workerUserId: lockedHire.workerUserId,
+          workerName: lockedHire.jobApplication.workerProfile.displayName,
+          jobPostingId: lockedHire.jobApplication.jobPostingId,
+          jobTitle: lockedHire.jobApplication.jobPosting.title,
         };
       }
-      const job = await tx.jobPosting.findUnique({ where: { id: hire.jobApplication.jobPostingId } });
+      const job = await tx.jobPosting.findUnique({ where: { id: lockedHire.jobApplication.jobPostingId } });
       if (!job || (job.status !== JobStatus.PUBLISHED && job.status !== JobStatus.IN_SELECTION)) throw new ConflictException('This job is no longer open for hiring');
       const activeCount = await tx.hire.count({ where: { jobApplication: { jobPostingId: job.id }, status: HireStatus.ACTIVE } });
       if (activeCount >= job.requiredWorkersCount) throw new ConflictException('All positions are already filled');
+      const changed = await tx.jobApplication.updateMany({
+        where: { id: lockedHire.jobApplicationId, status: ApplicationStatus.ACCEPTED },
+        data: { status: ApplicationStatus.HIRED },
+      });
+      if (changed.count !== 1) throw new ConflictException('Application status changed; reload and try again');
       const confirmed = await tx.hire.update({ where: { id }, data: { status: HireStatus.ACTIVE, hiredAt: new Date() } });
-      await tx.jobApplication.update({ where: { id: hire.jobApplicationId }, data: { status: ApplicationStatus.HIRED } });
       await tx.applicationEvent.create({
-        data: { jobApplicationId: hire.jobApplicationId, actorUserId: userId,
+        data: { jobApplicationId: lockedHire.jobApplicationId, actorUserId: userId,
           fromStatus: ApplicationStatus.ACCEPTED, toStatus: ApplicationStatus.HIRED, reasonNote: 'Worker confirmed hiring proposal' },
       });
       const jobStatus = activeCount + 1 >= job.requiredWorkersCount ? JobStatus.FILLED : JobStatus.IN_SELECTION;
@@ -502,13 +588,13 @@ export class JobsService {
       return {
         serialized: this.serializeHire(confirmed),
         accepted: true,
-        employerUserId: hire.employerUserId,
-        workerUserId: hire.workerUserId,
-        workerName: hire.jobApplication.workerProfile.displayName,
+        employerUserId: lockedHire.employerUserId,
+        workerUserId: lockedHire.workerUserId,
+        workerName: lockedHire.jobApplication.workerProfile.displayName,
         jobPostingId: job.id,
         jobTitle: job.title,
       };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    });
 
     if (outcome.accepted) {
       await Promise.all([
@@ -562,8 +648,30 @@ export class JobsService {
 
   private async changeApplicationStatus(id: string, userId: string, status: ApplicationStatus, note?: string) {
     const result = await this.prisma.$transaction(async tx => {
-      const current = await tx.jobApplication.findUniqueOrThrow({ where: { id } });
-      const updated = await tx.jobApplication.update({ where: { id }, data: { status }, include: this.applicationInclude });
+      const current = await tx.jobApplication.findUnique({ where: { id } });
+      if (!current) throw new NotFoundException('Application not found');
+      const transitions: Record<ApplicationStatus, ApplicationStatus[]> = {
+        APPLIED: [ApplicationStatus.VIEWED, ApplicationStatus.SHORTLISTED, ApplicationStatus.INTERVIEW_SCHEDULED, ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED, ApplicationStatus.WITHDRAWN],
+        VIEWED: [ApplicationStatus.SHORTLISTED, ApplicationStatus.INTERVIEW_SCHEDULED, ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED, ApplicationStatus.WITHDRAWN],
+        SHORTLISTED: [ApplicationStatus.INTERVIEW_SCHEDULED, ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED, ApplicationStatus.WITHDRAWN],
+        INTERVIEW_SCHEDULED: [ApplicationStatus.SHORTLISTED, ApplicationStatus.ACCEPTED, ApplicationStatus.REJECTED, ApplicationStatus.WITHDRAWN],
+        ACCEPTED: [ApplicationStatus.REJECTED], HIRED: [], REJECTED: [], WITHDRAWN: [],
+      };
+      if (!transitions[current.status].includes(status)) {
+        throw new BadRequestException(`Cannot transition application from ${current.status} to ${status}`);
+      }
+      const changed = await tx.jobApplication.updateMany({
+        where: { id, status: current.status },
+        data: { status },
+      });
+      if (changed.count !== 1) throw new ConflictException('Application status changed; reload and try again');
+      if (status === ApplicationStatus.REJECTED) {
+        await tx.hire.updateMany({
+          where: { jobApplicationId: id, status: HireStatus.PENDING_WORKER_CONFIRMATION },
+          data: { status: HireStatus.CANCELLED, cancelledAt: new Date() },
+        });
+      }
+      const updated = await tx.jobApplication.findUniqueOrThrow({ where: { id }, include: this.applicationInclude });
       await tx.applicationEvent.create({
         data: { jobApplicationId: id, actorUserId: userId, fromStatus: current.status, toStatus: status, reasonNote: note },
       });
@@ -667,10 +775,36 @@ export class JobsService {
     );
   }
 
-  private serializeApplication<T extends { expectedPayMinor: bigint | null; hire: any }>(application: T) {
+  private toMinorNumber(value: bigint | number | null | undefined) {
+    return value === null || value === undefined ? null : Number(value);
+  }
+
+  private serializeApplication<
+    T extends {
+      expectedPayMinor: bigint | null;
+      hire: any;
+      jobPosting?: { payMinMinor: bigint; payMaxMinor: bigint } | null;
+      workerProfile?: {
+        expectedWageHourlyMinor?: bigint | null;
+        expectedWageDailyMinor?: bigint | null;
+        expectedWageMonthlyMinor?: bigint | null;
+        expectedWageProjectMinor?: bigint | null;
+      } | null;
+    },
+  >(application: T) {
     return {
       ...application,
-      expectedPayMinor: application.expectedPayMinor === null ? null : Number(application.expectedPayMinor),
+      expectedPayMinor: this.toMinorNumber(application.expectedPayMinor),
+      jobPosting: application.jobPosting ? this.serialize(application.jobPosting) : application.jobPosting,
+      workerProfile: application.workerProfile
+        ? {
+            ...application.workerProfile,
+            expectedWageHourlyMinor: this.toMinorNumber(application.workerProfile.expectedWageHourlyMinor),
+            expectedWageDailyMinor: this.toMinorNumber(application.workerProfile.expectedWageDailyMinor),
+            expectedWageMonthlyMinor: this.toMinorNumber(application.workerProfile.expectedWageMonthlyMinor),
+            expectedWageProjectMinor: this.toMinorNumber(application.workerProfile.expectedWageProjectMinor),
+          }
+        : application.workerProfile,
       hire: application.hire ? this.serializeHire(application.hire) : null,
     };
   }

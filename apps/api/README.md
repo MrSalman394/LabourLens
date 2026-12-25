@@ -16,10 +16,15 @@ Core REST and WebSocket API service managing authentication, business logic, int
 1. Create the `labourlens_db` database in your local PostgreSQL installation and ensure PostGIS is installed.
 2. Copy `.env.example` to `.env` in this directory and replace the placeholder username/password in `DATABASE_URL`.
 3. Install dependencies with `npm install`.
-4. Apply the initial migration with `npx prisma migrate dev` and generate the client with `npx prisma generate`.
-5. Verify PostGIS with `psql $env:DATABASE_URL -c "SELECT PostGIS_Full_Version();"` in PowerShell (or pass the connection URL using your shell's quoting syntax).
+4. Validate and generate from the canonical API schema: `npm run prisma:validate` and `npm run prisma:generate`.
+5. Check existing database migration state with `npm run db:status`. For a new/local database, apply reviewed migrations with `npx prisma migrate deploy` (or use `npx prisma migrate dev` only when intentionally creating a development migration).
+6. Verify PostGIS with `psql $env:DATABASE_URL -c "SELECT PostGIS_Full_Version();"` in PowerShell (or pass the connection URL using your shell's quoting syntax).
 
-Never put a real connection string in source control. `.env` is ignored by Git. Use the same Prisma migration history and a deployment-specific `DATABASE_URL` when moving to Neon.
+`apps/api/prisma/schema.prisma` and `apps/api/prisma/migrations/` are the canonical operational schema and migration history. API source imports the generated `@prisma/client` from the API package; generate it from this schema. The root Prisma package metadata also points client generation at this file.
+
+The former root schema and its four migration copies are preserved under `prisma/legacy-schema.prisma` and `prisma/legacy-migrations/` for reference only. Do not apply or extend that archived history. Its four SQL files match the first four API migrations byte-for-byte; the API history contains the subsequent operational migrations. Never edit an applied migration; create a new migration, review its SQL for data preservation, and check migration status before deployment.
+
+Never put a real connection string in source control. `.env` is ignored by Git. Use the same API Prisma migration history and a deployment-specific `DATABASE_URL` when moving to Neon.
 
 ## Administrator provisioning
 

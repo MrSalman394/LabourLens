@@ -2,7 +2,7 @@
 
 ## 1. General Principles
 
-- **Base URL**: `https://api.labourlens.io/api/v1` (Dev: `http://localhost:4000/api/v1`)
+- **Base URL**: `https://api.labourlens.io` (Dev: `http://localhost:4000`). NestJS currently has no global `/api/v1` prefix.
 - **Authentication**: HTTP Bearer JWT token in headers (`Authorization: Bearer <token>`).
 - **Response Structure**:
 ```json

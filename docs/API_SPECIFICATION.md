@@ -2,7 +2,7 @@
 
 ## 1. Protocol & Conventions
 
-- **Base URL**: `https://api.labourlens.io/api/v1` (Local: `http://localhost:4000/api/v1`)
+- **Base URL**: `https://api.labourlens.io` (Local: `http://localhost:4000`). NestJS currently has no global `/api/v1` prefix; route paths begin with `/auth`, `/jobs`, and other controller paths.
 - **Format**: JSON (`Content-Type: application/json`)
 - **Authentication**: Bearer Token in `Authorization` header (`Bearer <access_token>`)
 - **Date Format**: ISO 8601 (`YYYY-MM-DDTHH:mm:ss.sssZ`)

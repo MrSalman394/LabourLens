@@ -1,13 +1,13 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 
-const API_BASE_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { getBackendBaseUrl } from '@/lib/backend-url';
 
 export async function POST(request: Request) {
   try {
     const body = await request.json();
     const { token, newPassword, confirmPassword } = body;
 
-    const backendRes = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+    const backendRes = await fetch(`${getBackendBaseUrl()}/auth/reset-password`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ token, newPassword, confirmPassword }),

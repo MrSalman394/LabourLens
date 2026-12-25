@@ -1,7 +1,5 @@
 import { io, Socket } from 'socket.io-client';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
-
 let sharedSocket: Socket | null = null;
 let subscriberCount = 0;
 
@@ -9,7 +7,9 @@ export function acquireRealtimeSocket(): Socket | null {
   if (typeof window === 'undefined') return null;
   subscriberCount += 1;
   if (!sharedSocket) {
-    sharedSocket = io(`${API_BASE_URL}/realtime`, {
+    const realtimeUrl = process.env.NEXT_PUBLIC_REALTIME_URL;
+    if (!realtimeUrl) return null;
+    sharedSocket = io(`${realtimeUrl.replace(/\/$/, '')}/realtime`, {
       withCredentials: true,
       transports: ['websocket', 'polling'],
       autoConnect: true,

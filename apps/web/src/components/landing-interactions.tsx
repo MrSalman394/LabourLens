@@ -22,8 +22,7 @@ export function LandingSearch() {
   const [experience, setExperience] = useState("");
 
   useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
-    fetch(`${apiUrl}/taxonomy/categories`)
+    fetch('/backend-api/taxonomy/categories')
       .then((response) => response.ok ? response.json() : [])
       .then((records: CategoryRecord[]) => {
         const names = records.map((record) => record.nameEn || record.name).filter((name): name is string => Boolean(name));

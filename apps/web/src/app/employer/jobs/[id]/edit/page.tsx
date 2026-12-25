@@ -16,7 +16,7 @@ export default function EditJobPage() {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   useEffect(() => {
-    Promise.all([ApiClient.getJob(id), ApiClient.getCategories(), ApiClient.request("/profile/me")])
+    Promise.all([ApiClient.getEmployerJob(id), ApiClient.getCategories(), ApiClient.request("/profile/me")])
       .then(([posting, categoryList, profile]) => {
         setJob({
           ...posting,

@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+﻿import { NextRequest, NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 
-const API_BASE_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { getBackendBaseUrl } from '@/lib/backend-url';
 
 export async function POST(request: NextRequest) {
   const cookieStore = cookies();
@@ -10,7 +10,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const payload = await request.json();
-    const backend = await fetch(`${API_BASE_URL}/auth/change-password`, {
+    const backend = await fetch(`${getBackendBaseUrl()}/auth/change-password`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),

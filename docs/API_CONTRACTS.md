@@ -1,6 +1,6 @@
 # LabourLens — Unified API Contracts Specification
 **Version**: 1.0.0 (REST v1)  
-**Base URL**: `/api/v1`  
+**Base URL**: `/` (NestJS currently has no global `/api/v1` prefix; examples use `/auth`, `/jobs`, etc.)
 **Shared Clients**: Next.js Web Portal (`apps/web`) & Flutter Mobile Client (`apps/mobile`)  
 **Auth Scheme**: Bearer JWT (`Authorization: Bearer <access_token>`) & Secure HTTP-only refresh cookie  
 **Response Standard**: Envelope format `{ "success": boolean, "data": T, "meta"?: object, "error"?: { "code": string, "message": string } }`

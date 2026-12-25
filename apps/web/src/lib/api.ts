@@ -1,4 +1,4 @@
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+const API_PROXY_BASE_URL = '/backend-api';
 
 export interface ApiError {
   statusCode: number;
@@ -67,7 +67,7 @@ export class ApiClient {
     options: RequestInit = {},
   ): Promise<T> {
     const isInternalAuthRoute = endpoint.startsWith('/api/auth') || endpoint.startsWith('/api/admin');
-    const url = isInternalAuthRoute ? endpoint : `${API_BASE_URL}${endpoint}`;
+    const url = isInternalAuthRoute ? endpoint : `${API_PROXY_BASE_URL}${endpoint}`;
 
     const headers: Record<string, string> = {
       ...(options.headers as Record<string, string>),
@@ -477,6 +477,10 @@ export class ApiClient {
 
   public static getMyJobs() {
     return this.request('/jobs/employer/mine');
+  }
+
+  public static getEmployerJob(id: string) {
+    return this.request(`/jobs/employer/${id}`);
   }
 
   public static getJobStats(id: string) {

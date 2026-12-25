@@ -1,7 +1,7 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 
-const API_BASE_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { getBackendBaseUrl } from '@/lib/backend-url';
 
 export async function GET() {
   const cookieStore = cookies();
@@ -9,7 +9,7 @@ export async function GET() {
   if (!token) return NextResponse.json({ message: 'Authentication required' }, { status: 401 });
 
   try {
-    const response = await fetch(`${API_BASE_URL}/admin/overview`, {
+    const response = await fetch(`${getBackendBaseUrl()}/admin/overview`, {
       headers: {
         Authorization: `Bearer ${token}`,
       },

@@ -1,7 +1,7 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 import { cookies } from 'next/headers';
 
-const API_BASE_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { getBackendBaseUrl } from '@/lib/backend-url';
 
 function clearAllAuthCookies(res: NextResponse) {
   const cookieNames = [
@@ -31,7 +31,7 @@ export async function GET() {
     // 1. Try fetching /auth/me with existing access token
     if (accessToken) {
       try {
-        const backendRes = await fetch(`${API_BASE_URL}/auth/me`, {
+        const backendRes = await fetch(`${getBackendBaseUrl()}/auth/me`, {
           method: 'GET',
           headers: {
             'Authorization': `Bearer ${accessToken}`,
@@ -62,7 +62,7 @@ export async function GET() {
     // 2. If access token is missing or expired, attempt refresh
     if (refreshToken) {
       try {
-        const refreshRes = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        const refreshRes = await fetch(`${getBackendBaseUrl()}/auth/refresh`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
@@ -77,7 +77,7 @@ export async function GET() {
           const newRefreshToken = refreshData.refreshToken;
 
           // Fetch /auth/me with freshly rotated token
-          const meRes = await fetch(`${API_BASE_URL}/auth/me`, {
+          const meRes = await fetch(`${getBackendBaseUrl()}/auth/me`, {
             method: 'GET',
             headers: {
               'Authorization': `Bearer ${newAccessToken}`,
@@ -100,7 +100,6 @@ export async function GET() {
               path: '/',
               maxAge: 15 * 60,
             });
-
 
             if (newRefreshToken) {
               response.cookies.set('labourlens_refresh_token', newRefreshToken, {

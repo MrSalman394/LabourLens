@@ -93,6 +93,12 @@ export class JobsController {
     return this.jobs.mine(user.id);
   }
 
+  @Get('employer/:id')
+  @Roles(UserRole.EMPLOYER)
+  employerJob(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.jobs.employerJobDetail(user.id, id);
+  }
+
   @Get('employer/:id/stats')
   @Roles(UserRole.EMPLOYER)
   stats(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {

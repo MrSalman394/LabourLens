@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
+﻿import { NextResponse } from 'next/server';
 
-const API_BASE_URL = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
+import { getBackendBaseUrl } from '@/lib/backend-url';
 
 export async function POST(request: Request) {
   try {
@@ -16,7 +16,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ message: 'Password is required.' }, { status: 400 });
     }
 
-    const backendRes = await fetch(`${API_BASE_URL}/auth/login`, {
+    const backendRes = await fetch(`${getBackendBaseUrl()}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cnic, password }),
@@ -58,7 +58,6 @@ export async function POST(request: Request) {
       maxAge,
     });
 
-
     response.cookies.set('labourlens_refresh_token', refreshToken, {
       httpOnly: true,
       secure: isProd,
@@ -66,7 +65,6 @@ export async function POST(request: Request) {
       path: '/',
       maxAge: 7 * 24 * 60 * 60,
     });
-
 
     // Store user role for Next.js Edge Middleware route verification
     response.cookies.set('labourlens_user_role', JSON.stringify(user.roles || []), {

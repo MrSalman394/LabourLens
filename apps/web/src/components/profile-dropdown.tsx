@@ -22,7 +22,7 @@ import { ApiClient } from "@/lib/api";
 export function getAvatarUrl(url?: string | null): string {
   if (!url) return "";
   if (url.startsWith("http://") || url.startsWith("https://")) return url;
-  const baseUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000";
+  const baseUrl = "/backend-api";
   return `${baseUrl}${url.startsWith("/") ? "" : "/"}${url}`;
 }
 

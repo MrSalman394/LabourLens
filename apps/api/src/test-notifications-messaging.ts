@@ -8,7 +8,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import { io as socketIoClient, Socket } from 'socket.io-client';
-import { UserRole } from '@prisma/client';
+import { UserRole, VerificationType } from '@prisma/client';
 import { AppModule } from './app.module';
 import { PrismaService } from './prisma/prisma.service';
 
@@ -286,7 +286,7 @@ async function run() {
       .post('/conversations')
       .set('Authorization', `Bearer ${worker.token}`)
       .send({ jobApplicationId: applicationId });
-    assert(convRepeat.status === 201 && convRepeat.body.conversation.id === conversationId && convRepeat.body.created === false);
+    assert(convRepeat.status === 201 && convRepeat.body.conversation.id === conversationId && convRepeat.body.created === false, 'Expected idempotent conversation retrieval');
 
     // Admin and unrelated user CANNOT access conversation
     const adminRead = await request(http)
@@ -380,7 +380,7 @@ async function run() {
     const verRecord = await prisma.verificationRecord.create({
       data: {
         userId: worker.userId,
-        verificationType: 'CNIC_IDENTITY',
+        verificationType: VerificationType.CNIC_NADRA,
         verificationStatus: 'PENDING',
       },
     });
